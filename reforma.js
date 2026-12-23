@@ -18,7 +18,7 @@ function rtMontar() {
     box.innerHTML = `
       ${comRegime ? `<label class="rt-regime">Regime do DRE
         <select data-rt-k="regime"><option value="presumido">Lucro presumido</option><option value="real">Lucro real</option></select></label>` : ""}
-      <label class="rt-check"><input type="checkbox" data-rt-k="ativo"> Calcular com CBS e IBS (por fora)</label>
+      <label class="rt-check"><input type="checkbox" data-rt-k="ativo"> Somar CBS e IBS ao Faturamento Total</label>
       <div class="rt-campos" hidden>
         <label>CBS (%)<input type="number" min="0" step="0.01" data-rt-k="cbs" value="${RT_PADRAO.cbs}"></label>
         <label>IBS (%)<input type="number" min="0" step="0.01" data-rt-k="ibs" value="${RT_PADRAO.ibs}"></label>

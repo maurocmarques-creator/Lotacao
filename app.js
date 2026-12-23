@@ -3,7 +3,7 @@
 /* Data/hora do último deploy — atualizada manualmente a cada push, para o
    cabeçalho mostrar se a versão carregada é a mais recente (ajuda a detectar
    cache antigo de CDN, por exemplo). */
-const BUILD_TIMESTAMP = "23/12/2026 16:29";
+const BUILD_TIMESTAMP = "23/12/2026 16:36";
 
 const NOMES_PADRAO_EIXOS = {
   2: "Toco",
@@ -1371,7 +1371,7 @@ function linhasReformaComposicao(prefixo, linha) {
   if (!r) return "";
   return `<tr class="rt-linha"><td>CBS ${rtPct(r.aliqCbs)}</td><td id="comp${prefixo}Cbs">${fmtBRL(r.cbs)}</td></tr>
     <tr class="rt-linha"><td>IBS ${rtPct(r.aliqIbs)}</td><td id="comp${prefixo}Ibs">${fmtBRL(r.ibs)}</td></tr>
-    <tr class="total rt-linha"><td>Total com CBS/IBS</td><td id="comp${prefixo}TotalRt">${fmtBRL(r.total)}</td></tr>`;
+    <tr class="total rt-linha"><td>Faturamento Total (com CBS/IBS)</td><td id="comp${prefixo}TotalRt">${fmtBRL(r.total)}</td></tr>`;
 }
 
 function preencherColunaComposicao(prefixo, linha) {
@@ -2742,7 +2742,11 @@ function calcularDreLado(freteTotal, custoOperacao, icmsRS, pedagio, valorMercad
     real = { aliquota: regime.cbs + regime.ibs, debito, credito, aPagar: debito - credito, cobrado, pctIrpj: regime.irpj, irpj, liquido: resultado - irpj };
   }
   const resultadoFinal = real ? real.liquido : resultado;
-  const resultadoPct = freteTotal ? (resultadoFinal / freteTotal) * 100 : 0;
+  // CBS e IBS somados ao preço fazem parte do Faturamento Total (base = frete com ICMS − ICMS).
+  // No lucro presumido entram no faturamento e saem como imposto a recolher: o resultado não muda.
+  const somado = rt ? { ...rtCalcular(freteTotal, icms, rt), aliqCbs: rt.cbs, aliqIbs: rt.ibs } : null;
+  const faturamento = somado ? somado.total : freteTotal;
+  const resultadoPct = faturamento ? (resultadoFinal / faturamento) * 100 : 0;
 
   return {
     freteTotal, impostosFederais, icms, rob,
@@ -2750,7 +2754,7 @@ function calcularDreLado(freteTotal, custoOperacao, icmsRS, pedagio, valorMercad
     custoSeguro, comissao, custoVariavel,
     receitaOperacionalLiquida, custoFixo, resultado, resultadoPct,
     pctFederais, real, resultadoFinal,
-    reforma: rt && !real ? { ...rtCalcular(freteTotal, icms, rt), aliqCbs: rt.cbs, aliqIbs: rt.ibs } : null,
+    faturamento, somado,
   };
 }
 
@@ -3037,11 +3041,13 @@ async function exportarDreExcel() {
     linha(35, "Base CBS/IBS (Frete Total − ICMS)", { formula: "B16-B10" }, { formato: brl });
     linha(36, "CBS", { formula: "ROUND(B35*B32,2)" }, { formato: brl });
     linha(37, "IBS", { formula: "ROUND(B35*B33,2)" }, { formato: brl });
-    linha(38, "Total ao cliente (com CBS/IBS)", { formula: "B16+B36+B37" }, { negrito: true, formato: brl });
+    linha(38, "Faturamento Total (com CBS/IBS)", { formula: "B16+B36+B37" }, { negrito: true, formato: brl });
     ws.getCell("B17").value = { formula: "-B16*MAX(B11-B34,0)" };
+    ws.getCell("B29").value = { formula: "B28/B38" };
   }
 
   const regime = rtRegime("dreProjetado");
+  if (rt && !regime.real) linha(39, "(-) CBS/IBS a recolher", { formula: "-(B36+B37)" }, { formato: brl });
   if (regime.real) {
     linha(40, "Lucro real", null, { negrito: true });
     linha(41, "% CBS + IBS", (regime.cbs + regime.ibs) / 100, { formato: pct });
@@ -3056,7 +3062,7 @@ async function exportarDreExcel() {
     linha(47, "(=) Resultado (lucro real)", { formula: "B28-B45+B46" }, { negrito: true, formato: brl });
     linha(48, "(-) IRPJ e CSLL", { formula: "-ROUND(MAX(B47,0)*B42,2)" }, { formato: brl });
     linha(49, "(=) Resultado líquido", { formula: "B47+B48" }, { negrito: true, formato: brl });
-    linha(50, "Margem líquida %", { formula: "B49/B16" }, { formato: pct });
+    linha(50, "Margem líquida %", { formula: rt ? "B49/B38" : "B49/B16" }, { formato: pct });
     ws.getCell("A28").value = "(=) Resultado antes de CBS/IBS";
   }
 
@@ -3594,7 +3600,7 @@ function calcularDreManual() {
     montagem = { fretePeso, seguro: seguroFrete, pedagio: pedagioFrete, icms: total - soma, mercadoria: parseFloat($("dreManualValorMercadoria").value) || 0 };
   }
   const freteTotal = montagem ? montagem.fretePeso + montagem.seguro + montagem.pedagio + montagem.icms : 0;
-  $("dreManualFreteCalc").innerHTML = montagem ? dreLinhaFaturamento(montagem, freteTotal) : `<tbody><tr><td>Faturamento Total</td><td>—</td></tr></tbody>`;
+  $("dreManualFreteCalc").innerHTML = `<tbody><tr><td>Faturamento Total</td><td>—</td></tr></tbody>`;
   const custoContratacao = parseFloat($("dreManualCustoContratacao").value) || 0;
   const pedagio = parseFloat($("dreManualPedagio").value) || 0;
   const custoExtra = parseFloat($("dreManualCustoExtra").value) || 0;
@@ -3647,6 +3653,7 @@ function calcularDreManual() {
     rtRegime("dreManual")
   );
   dManual.composicao = montagem;
+  if (montagem) $("dreManualFreteCalc").innerHTML = dreLinhaFaturamento(montagem, freteTotal, dManual.somado);
   preencherTabelaDre("dreManualTabela", dManual);
   dmUltimo = {
     freteTotal, icms, aliquota, montagem, valorMercadoria,
@@ -3795,7 +3802,7 @@ function cmCalcularCotacao() {
       ? [
           `<tr><td>CBS ${rtPct(rt.cbs)} (por fora)</td><td>${fmtBRL(porFora.cbs)}</td></tr>`,
           `<tr><td>IBS ${rtPct(rt.ibs)} (por fora)</td><td>${fmtBRL(porFora.ibs)}</td></tr>`,
-          `<tr class="total"><td>Total com CBS/IBS</td><td>${fmtBRL(porFora.total)}</td></tr>`,
+          `<tr class="total"><td>Faturamento Total (com CBS/IBS)</td><td>${fmtBRL(porFora.total)}</td></tr>`,
         ]
       : []),
   ].join("");
@@ -4108,7 +4115,7 @@ $("cmBtnImprimir").addEventListener("click", () => {
 
 function linhasDetalheReforma(rt) {
   if (!rt) return [];
-  return [linhaCampo(`CBS (${rtPct(rt.cbs)}) por fora`, fmtBRL(rt.valorCbs)), linhaCampo(`IBS (${rtPct(rt.ibs)}) por fora`, fmtBRL(rt.valorIbs)), linhaCampo("Total com CBS/IBS", fmtBRL(rt.total))];
+  return [linhaCampo(`CBS (${rtPct(rt.cbs)}) por fora`, fmtBRL(rt.valorCbs)), linhaCampo(`IBS (${rtPct(rt.ibs)}) por fora`, fmtBRL(rt.valorIbs)), linhaCampo("Faturamento Total (com CBS/IBS)", fmtBRL(rt.total))];
 }
 
 function abrirDetalheCotacaoManual(c) {

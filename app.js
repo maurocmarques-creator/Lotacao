@@ -3,7 +3,7 @@
 /* Data/hora do último deploy — atualizada manualmente a cada push, para o
    cabeçalho mostrar se a versão carregada é a mais recente (ajuda a detectar
    cache antigo de CDN, por exemplo). */
-const BUILD_TIMESTAMP = "23/12/2026 16:21";
+const BUILD_TIMESTAMP = "23/12/2026 16:29";
 
 const NOMES_PADRAO_EIXOS = {
   2: "Toco",
@@ -3594,13 +3594,7 @@ function calcularDreManual() {
     montagem = { fretePeso, seguro: seguroFrete, pedagio: pedagioFrete, icms: total - soma, mercadoria: parseFloat($("dreManualValorMercadoria").value) || 0 };
   }
   const freteTotal = montagem ? montagem.fretePeso + montagem.seguro + montagem.pedagio + montagem.icms : 0;
-  const linhaFrete = (nome, valor, classe = "") => `<tr${classe}><td>${nome}</td><td>${montagem ? fmtBRL(valor) : "—"}</td></tr>`;
-  $("dreManualFreteCalc").innerHTML =
-    linhaFrete("Frete Peso", fretePeso) +
-    linhaFrete("Seguro", seguroFrete) +
-    linhaFrete("Pedágio", pedagioFrete) +
-    linhaFrete(`ICMS por dentro${montagem ? ` (${fmtNum(icmsRota.aliquota, 2)}%)` : ""}`, montagem && montagem.icms) +
-    linhaFrete("Frete Total = Faturamento Total", freteTotal, ' class="linha-total"');
+  $("dreManualFreteCalc").innerHTML = montagem ? dreLinhaFaturamento(montagem, freteTotal) : `<tbody><tr><td>Faturamento Total</td><td>—</td></tr></tbody>`;
   const custoContratacao = parseFloat($("dreManualCustoContratacao").value) || 0;
   const pedagio = parseFloat($("dreManualPedagio").value) || 0;
   const custoExtra = parseFloat($("dreManualCustoExtra").value) || 0;

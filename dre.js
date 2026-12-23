@@ -2,6 +2,29 @@
 /* DRE "Resumo Resultado Operacional" — usado no DRE Projetado, no DRE Manual e na Cotação Manual.
    Recebe o resultado de calcularDreLado (app.js) e devolve as linhas; clicar numa linha abre a
    conta que a formou (fórmula com os totais), clicar de novo fecha. */
+/** Analítico do Faturamento Total: Frete Peso + Seguro + Pedágio, com o ICMS por dentro. */
+function dreAnaliticoFaturamento(m, fat) {
+  const brl = fmtBRL;
+  const pct = (v, base) => (base ? `${fmtNum((v / base) * 100, 2)}%` : "—");
+  if (!m) return `Frete total (com ICMS) = <b>${brl(fat)}</b>`;
+  const soma = m.fretePeso + m.seguro + m.pedagio;
+  const item = (nome, valor, classe = "") => `<tr${classe}><td>${nome}</td><td>${brl(valor)}</td></tr>`;
+  return `<table class="dre-analitico">${
+    item("Frete Peso", m.fretePeso) +
+    item(m.mercadoria ? `Seguro (${brl(m.mercadoria)} de mercadoria × ${pct(m.seguro, m.mercadoria)})` : "Seguro", m.seguro) +
+    item("Pedágio informado", m.pedagio) +
+    item(`ICMS por dentro (${pct(m.icms, fat)}): ${brl(soma)} ÷ (1 − ${pct(m.icms, fat)}) − ${brl(soma)}`, m.icms) +
+    item("= Faturamento Total", fat, ' class="an-total"')
+  }</table>`;
+}
+
+/** A linha única "Faturamento Total" (usada no formulário do DRE Manual); clicar abre o analítico. */
+function dreLinhaFaturamento(m, fat) {
+  return `<tbody><tr class="dre-op-linha dre-forte dre-pos" tabindex="0" title="Clique para ver o analítico">
+      <td>Faturamento Total ▾</td><td>${fmtBRL(fat)}</td><td></td></tr>
+    <tr class="dre-conta" hidden><td colspan="3">${dreAnaliticoFaturamento(m, fat)}</td></tr></tbody>`;
+}
+
 function dreLinhasOperacional(d, opcoes = {}) {
   const fat = d.freteTotal || 0;
   const brl = fmtBRL;
@@ -18,17 +41,7 @@ function dreLinhasOperacional(d, opcoes = {}) {
   }
 
   const linhas = [];
-  // Montagem do frete: Frete peso + Seguro + Pedágio, com ICMS por dentro = Faturamento Total
-  const m = d.composicao;
-  if (m) {
-    const soma = m.fretePeso + m.seguro + m.pedagio;
-    linhas.push(linha("Frete peso", m.fretePeso, `Frete peso = <b>${brl(m.fretePeso)}</b>`, { info: true }));
-    linhas.push(linha("Seguro", m.seguro,
-      m.mercadoria ? `Valor da mercadoria ${brl(m.mercadoria)} × ${perc(m.seguro, m.mercadoria)} = <b>${brl(m.seguro)}</b>` : `Seguro = <b>${brl(m.seguro)}</b>`, { info: true }));
-    linhas.push(linha("Pedágio", m.pedagio, `Pedágio informado = <b>${brl(m.pedagio)}</b>`, { info: true }));
-    linhas.push(linha("ICMS por dentro", m.icms,
-      `Soma (frete peso + seguro + pedágio) ${brl(soma)} ÷ (1 − ${perc(m.icms)}) = ${brl(fat)}; ICMS = ${brl(fat)} − ${brl(soma)} = <b>${brl(m.icms)}</b>`, { info: true }));
-  }
+  linhas.push(linha("Faturamento Total", fat, dreAnaliticoFaturamento(d.composicao, fat), { classe: "dre-forte" }));
   const porFora = d.reforma; // presumido com CBS/IBS por fora: o cliente paga por cima do frete
   if (porFora) {
     linhas.push(linha("Total ao cliente (com CBS/IBS)", porFora.total,
@@ -39,7 +52,6 @@ function dreLinhasOperacional(d, opcoes = {}) {
       `Base ${brl(porFora.base)} × ${rtPct(porFora.aliqIbs)} = <b>${brl(porFora.ibs)}</b>`, { info: true }));
   }
 
-  linhas.push(linha("Faturamento Total", fat, `Frete total (com ICMS) = <b>${brl(fat)}</b>`, { classe: "dre-forte" }));
   if (real && real.cobrado) {
     linhas.push(linha("(+) CBS/IBS cobrado do cliente (por fora)", real.cobrado,
       `Débito de CBS/IBS somado ao preço: <b>${brl(real.cobrado)}</b>`));

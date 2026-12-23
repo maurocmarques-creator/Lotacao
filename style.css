@@ -554,5 +554,8 @@ table.dre-table tr.dre-margem td { font-size: 15px; background: var(--gray-100);
 table.dre-table tr.dre-conta td { padding: 8px 14px 8px 26px; background: #fbfcfe; border-bottom: 1px solid var(--gray-200); font-size: 12.5px; color: var(--gray-800); text-align: left; }
 table.dre-table tr.dre-conta[hidden] { display: none; }
 
-/* DRE Manual: calculo do frete total (so resultado) */
-#dreManualFreteCalc tr.linha-total td { font-weight: 700; font-size: 1.1em; color: var(--blue-900); border-top: 2px solid var(--blue-900); }
+/* Analítico do Faturamento Total (abre ao clicar na linha) */
+table.dre-table table.dre-analitico { width: 100%; border-collapse: collapse; margin: 0; }
+table.dre-table table.dre-analitico td { padding: 4px 0; border: 0; background: transparent; text-align: left; font-weight: 400; font-style: normal; font-size: 12.5px; color: var(--gray-800); width: auto; white-space: normal; }
+table.dre-table table.dre-analitico td:last-child { text-align: right; white-space: nowrap; padding-left: 12px; }
+table.dre-table table.dre-analitico tr.an-total td { font-weight: 700; border-top: 1px solid var(--gray-500); }

@@ -200,15 +200,29 @@ let ppId = null;
 const PP_APRESENTACAO =
   "Agradecemos a oportunidade de apresentar nossa proposta. A PortoEx transporta soluções desde 2007, com matriz em Itajaí/SC e filial em São Paulo/SP, e desenvolve operações personalizadas para cargas de valor, com atenção à segurança da sua mercadoria e informação clara durante todo o transporte.";
 
-const PP_CAMPOS = ["cliente", "cnpj", "contato", "email", "telefone", "validade", "prazo", "pagamento", "apresentacao", "observacoes"];
+const PP_CAMPOS = ["cliente", "cnpj", "contato", "email", "telefone", "validade", "prazo", "pagamento", "apresentacao", "seguroModo", "generalidades", "padrao", "observacoes"];
 
 function ppPadrao() {
-  return { cliente: "", cnpj: "", contato: "", email: "", telefone: "", validade: 5, prazo: "", pagamento: "", apresentacao: PP_APRESENTACAO, observacoes: "" };
+  return { cliente: "", cnpj: "", contato: "", email: "", telefone: "", validade: 5, prazo: "", pagamento: "", apresentacao: PP_APRESENTACAO, seguroModo: "pct", generalidades: "", padrao: "sim", observacoes: "" };
 }
 function ppLer() {
   return Object.fromEntries(PP_CAMPOS.map((k) => [k, $(`pp_${k}`).value.trim()]));
 }
 const ppTexto = (s) => escHtml(s).replace(/\n/g, "<br>");
+
+/** Uma generalidade por linha; linha que começa em minúscula é continuação da anterior (texto colado). */
+function ppItens(texto) {
+  return String(texto || "")
+    .split(/\n/)
+    .map((l) => l.trim())
+    .filter((l) => l && !/^generalidades\s*:?$/i.test(l))
+    .reduce((itens, l) => {
+      if (itens.length && /^[a-zà-ú]/.test(l)) itens[itens.length - 1] += ` ${l}`;
+      else itens.push(l);
+      return itens;
+    }, []);
+}
+const PP_CONDICOES_OPCIONAIS = ["Ajudante", "Tempo de descarga", "Descarga sem ajudante"];
 
 function ppHtml(c, p) {
   const numero = escHtml(c.numeroFormatado || "—");
@@ -218,7 +232,11 @@ function ppHtml(c, p) {
   const rt = c.reforma;
   const validade = Math.max(1, parseInt(p.validade, 10) || 5);
   const linhas = [["Frete peso", c.fretePesoEfetivo]];
-  if ((c.advalorem || 0) > 0) linhas.push(["Seguro da mercadoria", c.advalorem]);
+  const pctSeguro = c.entradas?.pctSeguro || c.pctAdvalorem || (c.valorMercadoria ? (c.advalorem / c.valorMercadoria) * 100 : 0);
+  const txtSeguro = pctSeguro ? `${Number(pctSeguro).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 4 })}% sobre o valor da mercadoria` : "";
+  // no PDF sai o percentual ou o valor, conforme marcado; o total inclui o seguro nos dois casos
+  const mostrarPct = p.seguroModo !== "valor" && !!txtSeguro;
+  if ((c.advalorem || 0) > 0) linhas.push(mostrarPct ? ["Seguro (sobre o valor da mercadoria, incluído no total)", txtSeguro.split(" ")[0]] : ["Seguro da mercadoria", c.advalorem]);
   if ((c.pedagio || 0) > 0) linhas.push(["Pedágio", c.pedagio]);
   const naBase = !!(rt && rt.naBase);
   if (!naBase) linhas.push([`ICMS (${aliq}%)`, c.icmsEfetivo]);
@@ -230,7 +248,9 @@ function ppHtml(c, p) {
   if (naBase) linhas.push([`ICMS (${aliq}%)`, c.icmsEfetivo + (rt.icmsExtra || 0)]);
   const total = rt ? rt.total : c.totalEfetivo;
 
-  const condicoes = GENERALIDADES_COTACAO.map(([n, t]) => {
+  const gerais = ppItens(p.generalidades);
+  const condicoes = GENERALIDADES_COTACAO.filter(([n]) => p.padrao !== "nao" || !PP_CONDICOES_OPCIONAIS.includes(n)).map(([n, t]) => {
+    if (n === "Seguro" && mostrarPct && (c.advalorem || 0) > 0) return [n, `Seguro de ${txtSeguro}. ${t}`];
     if (n === "Validade") return [n, `Valores válidos por ${validade} dias úteis a partir da emissão e sujeitos à confirmação de disponibilidade de veículo.`];
     if (n === "Reforma tributária" && rt) return [n, `CBS (${rtPct(rt.cbs)}) e IBS (${rtPct(rt.ibs)}) calculados por fora, sobre o frete sem o ICMS (EC 132/2023 e LC 214/2025)${rt.naBase ? ", e incluídos na base de cálculo do ICMS" : ""}. Alterações de alíquota serão repassadas conforme a legislação vigente.`];
     return [n, t];
@@ -238,9 +258,11 @@ function ppHtml(c, p) {
   if (p.prazo) condicoes.unshift(["Prazo de coleta / entrega", ppTexto(p.prazo)]);
   if (p.pagamento) condicoes.unshift(["Condição de pagamento", ppTexto(p.pagamento)]);
 
+  const paginas = gerais.length ? 3 : 2; // generalidades longas ocupam a página 2 junto das condições
+  const faixa = `<header class="pp-faixa"><b>PORTO<span>EX</span></b><span>Proposta Comercial Nº ${numero}</span></header>`;
   const rodape = (n) => `<div class="pp-rodape">
       <div><b>Matriz Itajaí/SC</b> (47) 3348-1714</div><div><b>Filial São Paulo/SP</b> (11) 3498-0141</div>
-      <div><b>WhatsApp</b> (47) 99759-0059</div><div>portoex.com.br</div><div class="pp-pag">Proposta ${numero} · ${n}/2</div></div>`;
+      <div><b>WhatsApp</b> (47) 99759-0059</div><div>portoex.com.br</div><div class="pp-pag">Proposta ${numero} · ${n}/${paginas}</div></div>`;
 
   const dadosCliente = [p.cnpj && `CNPJ ${escHtml(p.cnpj)}`, p.contato && `A/C ${escHtml(p.contato)}`, p.email && escHtml(p.email), p.telefone && escHtml(p.telefone)].filter(Boolean).join(" · ");
 
@@ -272,7 +294,7 @@ function ppHtml(c, p) {
 
       <h3>Investimento</h3>
       <table class="pp-preco">
-        ${linhas.map(([n, v]) => `<tr><td>${escHtml(n)}</td><td>${fmtBRL(v)}</td></tr>`).join("")}
+        ${linhas.map(([n, v]) => `<tr><td>${escHtml(n)}</td><td>${typeof v === "string" ? v : fmtBRL(v)}</td></tr>`).join("")}
       </table>
       <div class="pp-total"><span>VALOR TOTAL DO TRANSPORTE</span><b>${fmtBRL(total)}</b></div>
     </div>
@@ -280,13 +302,15 @@ function ppHtml(c, p) {
   </section>
 
   <section class="pp-pagina">
-    <header class="pp-faixa"><b>PORTO<span>EX</span></b><span>Proposta Comercial Nº ${numero}</span></header>
+    ${faixa}
     <div class="pp-corpo">
       <h3>Condições comerciais</h3>
       <div class="pp-condicoes">
         ${condicoes.map(([n, t], i) => `<div><em>${i + 1}</em><p><b>${escHtml(n)}</b>${t}</p></div>`).join("")}
       </div>
+      ${gerais.length ? `<h3>Generalidades</h3><ul class="pp-gerais">${gerais.map((g) => `<li>${escHtml(g)}</li>`).join("")}</ul>` : ""}
       ${p.observacoes ? `<div class="pp-obs"><b>Observações</b><p>${ppTexto(p.observacoes)}</p></div>` : ""}
+      ${gerais.length ? `</div>${rodape(2)}</section><section class="pp-pagina">${faixa}<div class="pp-corpo">` : ""}
 
       <h3>Por que a PortoEx</h3>
       <div class="pp-cards">
@@ -304,13 +328,18 @@ function ppHtml(c, p) {
       </div>
       <p class="pp-lema">A nossa rota é ir além das entregas.</p>
     </div>
-    ${rodape(2)}
+    ${rodape(paginas)}
   </section>`;
 }
 
 function ppAtualizarPrevia() {
   const c = historicoCotacoes.find((x) => x.id === ppId);
-  if (c) $("ppPrevia").innerHTML = ppHtml(c, ppLer());
+  if (!c) return;
+  $("ppPrevia").innerHTML = ppHtml(c, ppLer());
+  // a folha tem altura fixa: avisa quando o texto passa do fim dela
+  const cortou = [...$("ppPrevia").querySelectorAll(".pp-pagina")].some((s) => s.scrollHeight > s.clientHeight + 2);
+  if (cortou) $("ppMsg").textContent = "Atenção: o texto não coube na página. Reduza as generalidades ou observações.";
+  else if ($("ppMsg").textContent.startsWith("Atenção")) $("ppMsg").textContent = "";
 }
 
 function abrirProposta(id) {

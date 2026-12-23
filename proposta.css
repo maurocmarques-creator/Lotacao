@@ -59,6 +59,12 @@
 .pp-condicoes > div { display: flex; gap: 3mm; padding: 1.6mm 0; border-bottom: .25mm solid #E9EDF3; font-size: 8.8pt; }
 .pp-condicoes em { flex: 0 0 5.2mm; height: 5.2mm; border-radius: 50%; background: var(--l); color: #fff; font-style: normal; font-weight: 700; font-size: 7.5pt; display: grid; place-items: center; }
 .pp-condicoes b { display: block; color: var(--n); font-size: 9pt; }
+.pp-gerais { margin: 0; padding-left: 4.5mm; font-size: 8.6pt; }
+.pp-gerais li { padding: .5mm 0; }
+.pp-gerais li::marker { color: var(--l); }
+/* condições e generalidades na mesma folha: espaçamento menor */
+.pp-pagina:has(.pp-gerais) h3 { margin: 3.5mm 0 2mm; }
+.pp-pagina:has(.pp-gerais) .pp-condicoes > div { padding: .9mm 0; }
 .pp-obs { margin-top: 3mm; background: var(--c); border-radius: 2mm; padding: 3mm 4mm; font-size: 9pt; }
 .pp-obs b { color: var(--n); }
 .pp-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 3mm; }

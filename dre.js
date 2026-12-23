@@ -75,9 +75,9 @@ function dreLinhasOperacional(d, opcoes = {}) {
     ? `ICMS por dentro sobre frete peso + seguro + pedágio + CBS/IBS (${brl(somado.base + somado.cbs + somado.ibs)}) = <b>${brl(d.icms + icmsExtra)}</b>`
     : `ICMS por dentro do frete ${brl(frete)} (${perc(d.icms, frete)}) = <b>${brl(d.icms)}</b>`));
   if (ci) {
-    linhas.push(linha("(−) IBS/CBS débito (sobre o faturamento)", -debito,
+    linhas.push(linha("(−) CBS/IBS débito (sobre o faturamento)", -debito,
       `(Frete com ICMS ${brl(frete)} − ICMS ${brl(d.icms)}) = ${brl(ci.base)}; × ${rtPct(ci.aliquota)} = <b>${brl(debito)}</b>`));
-    linhas.push(linha("(+) IBS/CBS crédito (contratação + seguro)", credito,
+    linhas.push(linha("(+) CBS/IBS crédito (contratação + seguro)", credito,
       `Custo da contratação ${brl(d.custoContratacao)} × ${rtPct(ci.aliquota)} = ${brl(ci.creditoContratacao)}<br>
        Custo do seguro ${brl(d.custoSeguro)} × ${rtPct(ci.aliquota)} = ${brl(ci.creditoSeguro)}<br>
        Total do crédito = <b>${brl(credito)}</b>`));
@@ -85,7 +85,7 @@ function dreLinhasOperacional(d, opcoes = {}) {
   // subtotal: antes do imposto federal (só existe no presumido) e dos custos
   const receitaBruta = fat - (d.icms + icmsExtra) - debito + credito;
   linhas.push(linha("= Receita Operacional Bruta", receitaBruta,
-    `Faturamento ${brl(fat)} − ICMS ${brl(d.icms + icmsExtra)}${ci ? ` − IBS/CBS débito ${brl(debito)} + IBS/CBS crédito ${brl(credito)}` : ""} = <b>${brl(receitaBruta)}</b>`,
+    `Faturamento ${brl(fat)} − ICMS ${brl(d.icms + icmsExtra)}${ci ? ` − CBS/IBS débito ${brl(debito)} + CBS/IBS crédito ${brl(credito)}` : ""} = <b>${brl(receitaBruta)}</b>`,
     { classe: "dre-total", semPct: true }));
   if (!real) {
     linhas.push(linha(`(−) ${rotuloImposto}`, -d.impostosFederais,

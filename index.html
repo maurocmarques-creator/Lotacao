@@ -4,10 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Calculadora de Frete</title>
-<link rel="stylesheet" href="style.css?v=202612231808">
-<link rel="stylesheet" href="custo.css?v=202612231808">
-<link rel="stylesheet" href="proposta.css?v=202612231808">
-<link rel="stylesheet" href="carga.css?v=202612231808">
+<link rel="stylesheet" href="style.css?v=202612231823">
+<link rel="stylesheet" href="custo.css?v=202612231823">
+<link rel="stylesheet" href="proposta.css?v=202612231823">
+<link rel="stylesheet" href="carga.css?v=202612231823">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -1205,6 +1205,9 @@
           <label>Prazo de coleta / entrega<input type="text" id="pp_prazo" autocomplete="off"></label>
           <label>Condição de pagamento<input type="text" id="pp_pagamento" autocomplete="off"></label>
           <label>Texto de apresentação<textarea id="pp_apresentacao"></textarea></label>
+          <label>Seguro no PDF<select id="pp_seguroModo"><option value="pct">Imprimir o percentual (%)</option><option value="valor">Imprimir o valor (R$)</option></select></label>
+          <label>Generalidades (opcional, uma por linha)<textarea id="pp_generalidades" rows="10" placeholder="Cole aqui as generalidades desta proposta"></textarea></label>
+          <label>Manter ajudante e descarga padrão<select id="pp_padrao"><option value="sim">Sim</option><option value="nao">Não</option></select></label>
           <label>Observações<textarea id="pp_observacoes"></textarea></label>
       </form>
       <div class="pp-rolagem"><div id="ppPrevia"></div></div>
@@ -1218,13 +1221,13 @@
   <p>Dados compartilhados entre todos os acessos &middot; distância via OpenStreetMap/OSRM, OpenRouteService ou QualP</p>
 </footer>
 
-<script src="reforma.js?v=202612231808"></script>
-<script src="dre.js?v=202612231808"></script>
-<script src="app.js?v=202612231808"></script>
+<script src="reforma.js?v=202612231823"></script>
+<script src="dre.js?v=202612231823"></script>
+<script src="app.js?v=202612231823"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-<script src="proposta.js?v=202612231808"></script>
-<script src="custo.js?v=202612231808"></script>
-<script src="carga.js?v=202612231808"></script>
+<script src="proposta.js?v=202612231823"></script>
+<script src="custo.js?v=202612231823"></script>
+<script src="carga.js?v=202612231823"></script>
 </body>
 </html>

@@ -18,11 +18,11 @@ function rtMontar() {
     box.innerHTML = `
       ${comRegime ? `<label class="rt-regime">Regime do DRE
         <select data-rt-k="regime"><option value="presumido">Lucro presumido</option><option value="real">Lucro real</option></select></label>` : ""}
-      <label class="rt-check"><input type="checkbox" data-rt-k="ativo"> Somar CBS e IBS ao Faturamento Total</label>
+      <label class="rt-check"><input type="checkbox" data-rt-k="ativo"> Calcular com CBS e IBS</label>
       <div class="rt-campos" hidden>
         <label>CBS (%)<input type="number" min="0" step="0.01" data-rt-k="cbs" value="${RT_PADRAO.cbs}"></label>
         <label>IBS (%)<input type="number" min="0" step="0.01" data-rt-k="ibs" value="${RT_PADRAO.ibs}"></label>
-        <label class="rt-check rt-so-somado" title="Entendimento da Sefaz-SP para quando CBS/IBS forem cobrados (RC 33083/2026). A LC 214/2025 não trata do tema."><input type="checkbox" data-rt-k="naBase"> CBS/IBS na base do ICMS</label>
+        <label class="rt-check" title="Marcado: frete peso + seguro + pedágio + CBS/IBS, com ICMS por dentro. Desmarcado: frete peso + seguro + pedágio, com ICMS por dentro, e CBS/IBS somados por cima."><input type="checkbox" data-rt-k="naBase"> Incluir CBS/IBS na base de cálculo do ICMS</label>
         <label class="rt-so-presumido" title="PIS e COFINS são substituídos pela CBS">PIS/COFINS a descontar dos federais (%)<input type="number" min="0" step="0.01" data-rt-k="desconto" value="${RT_PADRAO.desconto}"></label>
         ${comRegime ? `<label class="rt-so-real">IRPJ + CSLL (%)<input type="number" min="0" step="0.01" data-rt-k="irpj" value="34"></label>` : ""}
         <small>Base = frete sem o ICMS. No Simples Nacional a CBS/IBS fica dentro da guia do Simples.</small>
@@ -38,7 +38,7 @@ function rtAtualizarVisao(box) {
   box.querySelector(".rt-campos").hidden = !(real || box.querySelector('[data-rt-k="ativo"]').checked);
   box.querySelectorAll(".rt-so-real").forEach((el) => (el.hidden = !real));
   box.querySelectorAll(".rt-so-presumido").forEach((el) => (el.hidden = real));
-  box.querySelectorAll(".rt-so-somado").forEach((el) => (el.hidden = !box.querySelector('[data-rt-k="ativo"]').checked));
+  box.querySelector('[data-rt-k="ativo"]').closest("label").hidden = real; // lucro real sempre tem CBS/IBS
 }
 
 /** Regime do DRE: {real, cbs, ibs, irpj}. Lucro real usa CBS/IBS mesmo com o "por fora" desligado. */
@@ -49,7 +49,7 @@ function rtRegime(nome) {
 
 /** null quando o seletor está desligado; senão {cbs, ibs, desconto} em %. */
 function rtLer(nome) {
-  if (!rtBox(nome) || !rtCampo(nome, "ativo").checked) return null;
+  if (!rtBox(nome) || !(rtCampo(nome, "ativo").checked || rtRegime(nome).real)) return null;
   return { cbs: rtNum(rtCampo(nome, "cbs").value), ibs: rtNum(rtCampo(nome, "ibs").value), desconto: rtNum(rtCampo(nome, "desconto").value), naBase: rtCampo(nome, "naBase").checked };
 }
 
@@ -75,7 +75,7 @@ function rtCalcular(frete, icms, rt) {
   const cbs = rt ? rtCentavos(base * (rt.cbs / 100)) : 0;
   const ibs = rt ? rtCentavos(base * (rt.ibs / 100)) : 0;
   const icmsExtra = rt && rt.naBase && base ? rtCentavos((cbs + ibs) * ((Number(icms) || 0) / base)) : 0;
-  return { base, cbs, ibs, icmsExtra, total: (Number(frete) || 0) + cbs + ibs + icmsExtra };
+  return { base, cbs, ibs, icmsExtra, naBase: !!(rt && rt.naBase), total: (Number(frete) || 0) + cbs + ibs + icmsExtra };
 }
 
 /** Dados de CBS/IBS para guardar junto da cotação. */

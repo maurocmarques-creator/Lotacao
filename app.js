@@ -3,7 +3,7 @@
 /* Data/hora do último deploy — atualizada manualmente a cada push, para o
    cabeçalho mostrar se a versão carregada é a mais recente (ajuda a detectar
    cache antigo de CDN, por exemplo). */
-const BUILD_TIMESTAMP = "23/12/2026 17:00";
+const BUILD_TIMESTAMP = "23/12/2026 17:13";
 
 const NOMES_PADRAO_EIXOS = {
   2: "Toco",
@@ -3815,14 +3815,14 @@ function cmCalcularCotacao() {
     `<tr><td>Frete Peso</td><td>${fmtBRL(fretePeso)}</td></tr>`,
     `<tr><td>Seguro (${fmtNum(pctSeguro, 2)}% da mercadoria)</td><td>${fmtBRL(seguro)}</td></tr>`,
     `<tr><td>Pedágio</td><td>${fmtBRL(pedagio)}</td></tr>`,
-    `<tr><td>ICMS ${fmtNum(aliquota, 2)}% (por dentro)</td><td>${fmtBRL(icms)}</td></tr>`,
+    ...(!porFora.naBase ? [`<tr><td>ICMS ${fmtNum(aliquota, 2)}% (por dentro)</td><td>${fmtBRL(icms)}</td></tr>`] : []),
     ...(rt
       ? [
-          `<tr><td>CBS ${rtPct(rt.cbs)} (por fora)</td><td>${fmtBRL(porFora.cbs)}</td></tr>`,
-          `<tr><td>IBS ${rtPct(rt.ibs)} (por fora)</td><td>${fmtBRL(porFora.ibs)}</td></tr>`,
-          ...(porFora.icmsExtra ? [`<tr><td>ICMS sobre CBS/IBS (${fmtNum(aliquota, 2)}%)</td><td>${fmtBRL(porFora.icmsExtra)}</td></tr>`] : []),
+          `<tr><td>CBS ${rtPct(rt.cbs)}</td><td>${fmtBRL(porFora.cbs)}</td></tr>`,
+          `<tr><td>IBS ${rtPct(rt.ibs)}</td><td>${fmtBRL(porFora.ibs)}</td></tr>`,
         ]
       : []),
+    ...(porFora.naBase ? [`<tr><td>ICMS ${fmtNum(aliquota, 2)}% (por dentro, com CBS/IBS na base)</td><td>${fmtBRL(icms + porFora.icmsExtra)}</td></tr>`] : []),
     `<tr class="total"><td>Frete Total</td><td>${fmtBRL(porFora.total)}</td></tr>`,
   ].join("");
   if (mercadoria > 0) {

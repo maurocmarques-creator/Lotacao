@@ -3,7 +3,7 @@
 /* Data/hora do último deploy — atualizada manualmente a cada push, para o
    cabeçalho mostrar se a versão carregada é a mais recente (ajuda a detectar
    cache antigo de CDN, por exemplo). */
-const BUILD_TIMESTAMP = "23/12/2026 16:07";
+const BUILD_TIMESTAMP = "23/12/2026 16:15";
 
 const NOMES_PADRAO_EIXOS = {
   2: "Toco",
@@ -2754,7 +2754,13 @@ let dreAtualCotacaoId = null;
 
 function renderDreProjetado(c) {
   const d = calcularDreLado(c.totalEfetivo, c.custoEfetivo, c.icmsEfetivo, c.pedagio, c.valorMercadoria, c.pctImpostos, c.pctComissao, c.pctCustoFixo, c.servicoAdicionalValor, c.servicoAdicionalDescricao, rtLer("dreProjetado"), rtRegime("dreProjetado"));
+  if (c.fretePesoEfetivo != null) d.composicao = composicaoDe(c);
   preencherTabelaDre("dreTabelaEfetivo", d);
+}
+
+/** Montagem do frete de uma cotação salva, para mostrar acima do Faturamento. */
+function composicaoDe(c) {
+  return { fretePeso: c.fretePesoEfetivo || 0, seguro: c.advalorem || 0, pedagio: c.pedagio || 0, icms: c.icmsEfetivo || 0, mercadoria: c.valorMercadoria || 0 };
 }
 rtAoMudar("dreProjetado", () => {
   const c = historicoCotacoes.find((item) => item.id === dreAtualCotacaoId);
@@ -3549,7 +3555,28 @@ configurarAutocompleteCidadeElementos($("dreManualDestino"), $("listDreManualDes
  * mesma alíquota cadastrada na aba ICMS pra essa Origem/Destino. O resto do DRE (Impostos
  * Federais, Comissão, Custo Fixo) usa os percentuais do MKP escolhido, igual ao resto do app. */
 function calcularDreManual() {
-  const freteTotal = parseFloat($("dreManualFreteTotal").value) || 0;
+  // Com Frete Peso preenchido, o Frete Total é montado (peso + seguro + pedágio, ICMS por dentro);
+  // sem ele, vale o Frete Total digitado.
+  const campoTotal = $("dreManualFreteTotal");
+  const fretePeso = parseFloat($("dreManualFretePeso").value) || 0;
+  const seguroFrete = rtCentavos((parseFloat($("dreManualValorMercadoria").value) || 0) * ((parseFloat($("dreManualPctSeguro").value) || 0) / 100));
+  let montagem = null;
+  if (fretePeso > 0) {
+    const { aliquota } = dreManualUfOrigem && dreManualUfDestino ? obterAliquotaIcms(dreManualUfOrigem, dreManualUfDestino) : { aliquota: null };
+    const pedagioFrete = parseFloat($("dreManualPedagio").value) || 0;
+    if (aliquota !== null && aliquota < 100) {
+      const soma = fretePeso + seguroFrete + pedagioFrete;
+      const total = soma / (1 - aliquota / 100);
+      montagem = { fretePeso, seguro: seguroFrete, pedagio: pedagioFrete, icms: total - soma, mercadoria: parseFloat($("dreManualValorMercadoria").value) || 0 };
+      campoTotal.value = total.toFixed(2);
+    } else campoTotal.value = "0";
+    campoTotal.dataset.montado = "1";
+  } else if (campoTotal.dataset.montado === "1") {
+    campoTotal.value = "0";
+    delete campoTotal.dataset.montado;
+  }
+  campoTotal.readOnly = fretePeso > 0;
+  const freteTotal = montagem ? montagem.fretePeso + montagem.seguro + montagem.pedagio + montagem.icms : parseFloat(campoTotal.value) || 0;
   const custoContratacao = parseFloat($("dreManualCustoContratacao").value) || 0;
   const pedagio = parseFloat($("dreManualPedagio").value) || 0;
   const custoExtra = parseFloat($("dreManualCustoExtra").value) || 0;
@@ -3558,7 +3585,7 @@ function calcularDreManual() {
   if (!dreManualUfOrigem || !dreManualUfDestino || !freteTotal) {
     $("dreManualTabela").innerHTML = "";
     $("dreManualVazio").hidden = false;
-    $("dreManualVazio").textContent = "Preencha Origem, Destino e o Valor do Frete para calcular.";
+    $("dreManualVazio").textContent = "Preencha Origem, Destino e o Frete Peso (ou o Valor do Frete) para calcular.";
     $("dreManualPctBox").hidden = true;
     $("dreManualIcmsInfo").textContent = "";
     return;
@@ -3601,6 +3628,7 @@ function calcularDreManual() {
     rtLer("dreManual"),
     rtRegime("dreManual")
   );
+  dManual.composicao = montagem;
   preencherTabelaDre("dreManualTabela", dManual);
 
   if (valorMercadoria > 0) {
@@ -3613,6 +3641,8 @@ function calcularDreManual() {
 
 [
   "dreManualFreteTotal",
+  "dreManualFretePeso",
+  "dreManualPctSeguro",
   "dreManualCustoContratacao",
   "dreManualPedagio",
   "dreManualCustoExtra",
@@ -3701,7 +3731,8 @@ configurarAutocompleteCidadeElementos($("cmDestino"), $("listCmDestino"), (m) =>
  * Devolve {total, icms} ou null quando falta dado / alíquota. */
 function cmCalcularCotacao() {
   const fretePeso = cmNum("cmFretePeso");
-  const seguro = cmNum("cmSeguro");
+  const pctSeguro = cmNum("cmSeguro"); // % sobre o valor da mercadoria
+  const seguro = rtCentavos(cmNum("cmMercadoria") * (pctSeguro / 100));
   const pedagio = cmNum("cmPedagio");
   const mercadoria = cmNum("cmMercadoria");
   const vazio = (msg) => {
@@ -3730,7 +3761,7 @@ function cmCalcularCotacao() {
   $("cmQuoteVazio").hidden = true;
   $("cmQuoteTabela").innerHTML = [
     `<tr><td>Frete Peso</td><td>${fmtBRL(fretePeso)}</td></tr>`,
-    `<tr><td>Seguro</td><td>${fmtBRL(seguro)}</td></tr>`,
+    `<tr><td>Seguro (${fmtNum(pctSeguro, 2)}% da mercadoria)</td><td>${fmtBRL(seguro)}</td></tr>`,
     `<tr><td>Pedágio</td><td>${fmtBRL(pedagio)}</td></tr>`,
     `<tr><td>ICMS ${fmtNum(aliquota, 2)}% (por dentro)</td><td>${fmtBRL(icms)}</td></tr>`,
     `<tr class="total"><td>Frete Total</td><td>${fmtBRL(total)}</td></tr>`,
@@ -3748,7 +3779,7 @@ function cmCalcularCotacao() {
   } else {
     $("cmPctBox").hidden = true;
   }
-  return { total, icms, aliquota, fretePeso, seguro, pedagio, mercadoria, rt };
+  return { total, icms, aliquota, fretePeso, seguro, pctSeguro, pedagio, mercadoria, rt };
 }
 
 /** Monta o DRE de um lado (L ou S) a partir dos campos dele. Devolve o DRE ou null. */
@@ -3769,6 +3800,10 @@ function cmRenderDre(p, rotuloImposto) {
   // Contratação + Pedágio + Custo Extra, que somados fecham no valor digitado.
   // CBS/IBS por fora só no Lucro Presumido: no Simples ficam dentro da guia
   const d = calcularDreLado(frete, v("custo"), v("icms"), v("pedagio"), v("mercadoria"), v("PctImp"), pctCom, v("PctFixo"), v("extra"), "", p === "L" ? rtLer("cotacaoManual") : null, p === "L" ? rtRegime("cotacaoManual") : null);
+  // a montagem do frete só vale enquanto Frete Total e ICMS vierem da cotação (não digitados)
+  const q = cmUltimaCotacao;
+  if (p === "L" && q && cmCampo("L", "frete").dataset.manual !== "1" && cmCampo("L", "icms").dataset.manual !== "1")
+    d.composicao = { fretePeso: q.fretePeso, seguro: q.seguro, pedagio: q.pedagio, icms: q.icms, mercadoria: q.mercadoria };
   $(`cm${p}Tabela`).innerHTML = cmLinhasDre(d, rotuloImposto);
   if (p === "L") {
     $("cmTituloL").textContent = cmNomeRegime(d);
@@ -3805,6 +3840,7 @@ function renderDreManualSalvo(c) {
   if (ladoL && ladoL.dre) {
     const e = ladoL.entradas || {};
     ladoL = { ...ladoL, dre: calcularDreLado(e.frete, e.custo, e.icms, e.pedagio, e.mercadoria, e.PctImp, ladoL.comissao ? e.PctCom : 0, e.PctFixo, e.extra, "", rt, rtRegime("dreProjetado")) };
+    if (c.fretePesoEfetivo != null && Math.abs((e.frete || 0) - c.totalEfetivo) < 0.01) ladoL.dre.composicao = composicaoDe(c);
   }
   const dre = { L: ladoL, S: salvo.S };
   const coluna = (titulo, bloco, rotuloImposto) => {
@@ -3938,6 +3974,7 @@ async function cmSalvar() {
     valorMercadoria: q.mercadoria,
     pedagio: q.pedagio,
     advalorem: q.seguro,
+    pctSeguro: q.pctSeguro,
     aliquotaIcms: q.aliquota,
     fretePesoEfetivo: q.fretePeso,
     icmsEfetivo: q.icms,
@@ -3988,7 +4025,7 @@ function cmCarregar(id) {
   cmUfOrigem = c.ufOrigem || ""; cmUfDestino = c.ufDestino || "";
   if (c.tipoVeiculoMercado) $("cmVeiculo").value = c.tipoVeiculoMercado;
   if (c.vendedor) $("cmVendedor").value = c.vendedor;
-  set("cmMercadoria", c.valorMercadoria); set("cmFretePeso", c.fretePesoEfetivo); set("cmSeguro", c.advalorem); set("cmPedagio", c.pedagio);
+  set("cmMercadoria", c.valorMercadoria); set("cmFretePeso", c.fretePesoEfetivo); set("cmSeguro", c.pctSeguro ?? (c.valorMercadoria ? +((c.advalorem / c.valorMercadoria) * 100).toFixed(4) : 0)); set("cmPedagio", c.pedagio);
   cmIniciarPadroes(); // refaz os valores automáticos (inclui cmRecalcular)
   // o que foi salvo diferente do automático vira campo "manual" de novo (Lucro Presumido
   // primeiro, recalcula, e só então o Simples — que copia o Lucro Presumido)
@@ -4021,7 +4058,8 @@ function cmCarregar(id) {
 function cmNova() {
   cmEditandoId = null;
   ["cmOrigem", "cmDestino"].forEach((i) => ($(i).value = ""));
-  ["cmMercadoria", "cmFretePeso", "cmSeguro", "cmPedagio"].forEach((i) => ($(i).value = "0"));
+  ["cmMercadoria", "cmFretePeso", "cmPedagio"].forEach((i) => ($(i).value = "0"));
+  $("cmSeguro").value = "0.10";
   cmUfOrigem = ""; cmUfDestino = "";
   ["L", "S"].forEach((p) => {
     ["custo", "frete", "pedagio", "extra", "mercadoria", "icms", "PctImp", "PctFixo", "PctCom", "ComOn"].forEach((k) => {

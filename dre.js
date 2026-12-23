@@ -18,6 +18,17 @@ function dreLinhasOperacional(d, opcoes = {}) {
   }
 
   const linhas = [];
+  // Montagem do frete: Frete peso + Seguro + Pedágio, com ICMS por dentro = Faturamento
+  const m = d.composicao;
+  if (m) {
+    const soma = m.fretePeso + m.seguro + m.pedagio;
+    linhas.push(linha("Frete peso", m.fretePeso, `Frete peso = <b>${brl(m.fretePeso)}</b>`, { info: true }));
+    linhas.push(linha("Seguro", m.seguro,
+      m.mercadoria ? `Valor da mercadoria ${brl(m.mercadoria)} × ${perc(m.seguro, m.mercadoria)} = <b>${brl(m.seguro)}</b>` : `Seguro = <b>${brl(m.seguro)}</b>`, { info: true }));
+    linhas.push(linha("Pedágio", m.pedagio, `Pedágio informado = <b>${brl(m.pedagio)}</b>`, { info: true }));
+    linhas.push(linha("ICMS por dentro", m.icms,
+      `Soma (frete peso + seguro + pedágio) ${brl(soma)} ÷ (1 − ${perc(m.icms)}) = ${brl(fat)}; ICMS = ${brl(fat)} − ${brl(soma)} = <b>${brl(m.icms)}</b>`, { info: true }));
+  }
   const porFora = d.reforma; // presumido com CBS/IBS por fora: o cliente paga por cima do frete
   if (porFora) {
     linhas.push(linha("Total ao cliente (com CBS/IBS)", porFora.total,
@@ -58,12 +69,12 @@ function dreLinhasOperacional(d, opcoes = {}) {
       `Contratação ${brl(d.custoContratacao)} × ${rtPct(real.aliquota)} = <b>${brl(real.credito)}</b>`, { info: true }));
     linhas.push(linha("(−) CBS/IBS a pagar (débito − crédito)", -real.aPagar,
       `Débito ${brl(real.debito)} − crédito ${brl(real.credito)} = <b>${brl(real.aPagar)}</b>`));
-    linhas.push(linha("= Resultado", d.resultado,
+    linhas.push(linha("= Receita operacional líquida", d.resultado,
       `Faturamento ${brl(fat)}${real.cobrado ? ` + CBS/IBS do cliente ${brl(real.cobrado)}` : ""} − deduções ${brl(deducoes)} − CBS/IBS a pagar ${brl(real.aPagar)} = <b>${brl(d.resultado)}</b>`, { classe: "dre-total", semPct: true }));
     linhas.push(linha(`(−) IRPJ e CSLL (${rtPct(real.pctIrpj)})`, -real.irpj,
-      d.resultado > 0 ? `Resultado ${brl(d.resultado)} × ${rtPct(real.pctIrpj)} = <b>${brl(real.irpj)}</b>` : "Resultado negativo: IRPJ e CSLL são zero."));
+      d.resultado > 0 ? `Receita operacional líquida ${brl(d.resultado)} × ${rtPct(real.pctIrpj)} = <b>${brl(real.irpj)}</b>` : "Resultado negativo: IRPJ e CSLL são zero."));
     linhas.push(linha("= Resultado líquido", real.liquido,
-      `Resultado ${brl(d.resultado)} − IRPJ e CSLL ${brl(real.irpj)} = <b>${brl(real.liquido)}</b>`, { classe: "dre-total", semPct: true }));
+      `Receita operacional líquida ${brl(d.resultado)} − IRPJ e CSLL ${brl(real.irpj)} = <b>${brl(real.liquido)}</b>`, { classe: "dre-total", semPct: true }));
   }
   const margem = fat ? (final / fat) * 100 : 0;
   linhas.push(linha("= Margem %", final,

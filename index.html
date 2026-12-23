@@ -4,9 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Calculadora de Frete</title>
-<link rel="stylesheet" href="style.css?v=202612231607">
-<link rel="stylesheet" href="custo.css?v=202612231607">
-<link rel="stylesheet" href="carga.css?v=202612231607">
+<link rel="stylesheet" href="style.css?v=202612231615">
+<link rel="stylesheet" href="custo.css?v=202612231615">
+<link rel="stylesheet" href="carga.css?v=202612231615">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -281,8 +281,8 @@
     <div class="card">
       <h2>DRE Manual</h2>
       <p class="hint">
-        Digite os valores manualmente (sem calcular ANTT/KM/SPOT/preço de venda) — o Valor do
-        Frete informado aqui é usado direto nas contas abaixo (sem nenhuma conta em cima dele),
+        Digite os valores manualmente (sem calcular ANTT/KM/SPOT). Informe o Frete Peso para montar o
+        Frete Total (peso + seguro + pedágio, ICMS por dentro) ou digite direto o Frete Total,
         e o Custo Contratação entra no lugar do Custo Efetivo automático. O resto do DRE
         (Impostos Federais, ICMS, Comissão, Custo Fixo etc., pelos percentuais do MKP
         escolhido) é automático, igual ao resto do app. Isso não usa nem altera nenhuma
@@ -313,7 +313,16 @@
         </label>
       </div>
 
-      <label>Valor do Frete (R$) <span class="campo-lado-tag">usado direto no DRE, sem nenhuma conta em cima</span>
+      <div class="grid-2">
+        <label>Frete Peso (R$)
+          <input type="number" id="dreManualFretePeso" placeholder="0,00" min="0" step="0.01" value="0">
+        </label>
+        <label>Seguro (% sobre o valor da mercadoria)
+          <input type="number" id="dreManualPctSeguro" min="0" step="0.01" value="0.10">
+        </label>
+      </div>
+
+      <label>Valor do Frete Total (R$) <span class="campo-lado-tag">com Frete Peso preenchido é calculado: peso + seguro + pedágio, ICMS por dentro</span>
         <input type="number" id="dreManualFreteTotal" placeholder="0,00" min="0" step="0.01" value="0">
       </label>
 
@@ -387,8 +396,8 @@
         <label>Frete Peso (R$)
           <input type="number" id="cmFretePeso" placeholder="0,00" min="0" step="0.01" value="0">
         </label>
-        <label>Seguro (R$)
-          <input type="number" id="cmSeguro" placeholder="0,00" min="0" step="0.01" value="0">
+        <label>Seguro (% sobre a mercadoria)
+          <input type="number" id="cmSeguro" min="0" step="0.01" value="0.10">
         </label>
         <label>Pedágio (R$)
           <input type="number" id="cmPedagio" placeholder="0,00" min="0" step="0.01" value="0">
@@ -1158,12 +1167,12 @@
   <p>Dados compartilhados entre todos os acessos &middot; distância via OpenStreetMap/OSRM, OpenRouteService ou QualP</p>
 </footer>
 
-<script src="reforma.js?v=202612231607"></script>
-<script src="dre.js?v=202612231607"></script>
-<script src="app.js?v=202612231607"></script>
+<script src="reforma.js?v=202612231615"></script>
+<script src="dre.js?v=202612231615"></script>
+<script src="app.js?v=202612231615"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-<script src="custo.js?v=202612231607"></script>
-<script src="carga.js?v=202612231607"></script>
+<script src="custo.js?v=202612231615"></script>
+<script src="carga.js?v=202612231615"></script>
 </body>
 </html>

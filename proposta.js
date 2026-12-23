@@ -208,13 +208,19 @@ function ppHtml(c, p) {
   const linhas = [["Frete peso", c.fretePesoEfetivo]];
   if ((c.advalorem || 0) > 0) linhas.push(["Seguro da mercadoria", c.advalorem]);
   if ((c.pedagio || 0) > 0) linhas.push(["Pedágio", c.pedagio]);
-  linhas.push([`ICMS (${aliq}%)`, c.icmsEfetivo]);
-  if (rt) linhas.push(["Frete com ICMS", c.totalEfetivo], [`CBS (${rtPct(rt.cbs)})`, rt.valorCbs], [`IBS (${rtPct(rt.ibs)})`, rt.valorIbs]);
+  const naBase = !!(rt && rt.naBase);
+  if (!naBase) linhas.push([`ICMS (${aliq}%)`, c.icmsEfetivo]);
+  if (rt) {
+    if (!naBase) linhas.push(["Frete com ICMS", c.totalEfetivo]);
+    linhas.push([`CBS (${rtPct(rt.cbs)})`, rt.valorCbs], [`IBS (${rtPct(rt.ibs)})`, rt.valorIbs]);
+  }
+  // CBS/IBS na base do ICMS: o ICMS sai numa linha só, já com a parte sobre eles
+  if (naBase) linhas.push([`ICMS (${aliq}%)`, c.icmsEfetivo + (rt.icmsExtra || 0)]);
   const total = rt ? rt.total : c.totalEfetivo;
 
   const condicoes = GENERALIDADES_COTACAO.map(([n, t]) => {
     if (n === "Validade") return [n, `Valores válidos por ${validade} dias úteis a partir da emissão e sujeitos à confirmação de disponibilidade de veículo.`];
-    if (n === "Reforma tributária" && rt) return [n, `CBS (${rtPct(rt.cbs)}) e IBS (${rtPct(rt.ibs)}) calculados por fora, sobre o frete sem o ICMS (EC 132/2023 e LC 214/2025). Alterações de alíquota serão repassadas conforme a legislação vigente.`];
+    if (n === "Reforma tributária" && rt) return [n, `CBS (${rtPct(rt.cbs)}) e IBS (${rtPct(rt.ibs)}) calculados por fora, sobre o frete sem o ICMS (EC 132/2023 e LC 214/2025)${rt.naBase ? ", e incluídos na base de cálculo do ICMS" : ""}. Alterações de alíquota serão repassadas conforme a legislação vigente.`];
     return [n, t];
   });
   if (p.prazo) condicoes.unshift(["Prazo de coleta / entrega", ppTexto(p.prazo)]);

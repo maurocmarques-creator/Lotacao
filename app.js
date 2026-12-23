@@ -3,7 +3,7 @@
 /* Data/hora do último deploy — atualizada manualmente a cada push, para o
    cabeçalho mostrar se a versão carregada é a mais recente (ajuda a detectar
    cache antigo de CDN, por exemplo). */
-const BUILD_TIMESTAMP = "23/12/2026 16:48";
+const BUILD_TIMESTAMP = "23/12/2026 17:00";
 
 const NOMES_PADRAO_EIXOS = {
   2: "Toco",
@@ -1371,6 +1371,7 @@ function linhasReformaComposicao(prefixo, linha) {
   if (!r) return "";
   return `<tr class="rt-linha"><td>CBS ${rtPct(r.aliqCbs)}</td><td id="comp${prefixo}Cbs">${fmtBRL(r.cbs)}</td></tr>
     <tr class="rt-linha"><td>IBS ${rtPct(r.aliqIbs)}</td><td id="comp${prefixo}Ibs">${fmtBRL(r.ibs)}</td></tr>
+    ${r.icmsExtra ? `<tr class="rt-linha"><td>ICMS sobre CBS/IBS</td><td>${fmtBRL(r.icmsExtra)}</td></tr>` : ""}
     <tr class="total rt-linha"><td>Faturamento Total (com CBS/IBS)</td><td id="comp${prefixo}TotalRt">${fmtBRL(r.total)}</td></tr>`;
 }
 
@@ -2763,7 +2764,7 @@ function calcularDreLado(freteTotal, custoOperacao, icmsRS, pedagio, valorMercad
     custoSeguro, comissao, custoVariavel,
     receitaOperacionalLiquida, custoFixo, resultado, resultadoPct,
     pctFederais, real, resultadoFinal,
-    faturamento, somado, cbsIbs,
+    faturamento, somado, cbsIbs, icmsExtra: somado ? somado.icmsExtra : 0,
   };
 }
 
@@ -2895,15 +2896,17 @@ function imprimirCotacao(id) {
     ["Seguro", "Seguro da mercadoria transportada", c.advalorem],
   ];
   if ((c.pedagio || 0) > 0) linhas.push(["Pedágio", "Pedágio estimado do trajeto (ida)", c.pedagio]);
-  linhas.push([`ICMS (${aliq}%)`, "Imposto estadual, calculado por dentro conforme legislação vigente", c.icmsEfetivo]);
   const rt = c.reforma;
+  const naBase = !!(rt && rt.naBase);
+  if (!naBase) linhas.push([`ICMS (${aliq}%)`, "Imposto estadual, calculado por dentro conforme legislação vigente", c.icmsEfetivo]);
   if (rt) {
-    linhas.push(["Frete (com ICMS)", "Subtotal do transporte", c.totalEfetivo]);
+    if (!naBase) linhas.push(["Frete (com ICMS)", "Subtotal do transporte", c.totalEfetivo]);
     linhas.push([`CBS (${rtPct(rt.cbs)})`, "Contribuição sobre Bens e Serviços, por fora (base sem o ICMS)", rt.valorCbs]);
     linhas.push([`IBS (${rtPct(rt.ibs)})`, "Imposto sobre Bens e Serviços, por fora (base sem o ICMS)", rt.valorIbs]);
   }
+  if (naBase) linhas.push([`ICMS (${aliq}%)`, "Imposto estadual, por dentro, com CBS e IBS na base de cálculo", c.icmsEfetivo + (rt.icmsExtra || 0)]);
   const generalidades = rt
-    ? GENERALIDADES_COTACAO.map(([n, t]) => (n === "Reforma tributária" ? [n, `CBS (${rtPct(rt.cbs)}) e IBS (${rtPct(rt.ibs)}) calculados por fora, sobre o frete sem o ICMS (EC 132/2023 e LC 214/2025). Alterações de alíquota serão repassadas conforme a legislação vigente.`] : [n, t]))
+    ? GENERALIDADES_COTACAO.map(([n, t]) => (n === "Reforma tributária" ? [n, `CBS (${rtPct(rt.cbs)}) e IBS (${rtPct(rt.ibs)}) calculados por fora, sobre o frete sem o ICMS (EC 132/2023 e LC 214/2025)${rt.naBase ? ", e incluídos na base de cálculo do ICMS" : ""}. Alterações de alíquota serão repassadas conforme a legislação vigente.`] : [n, t]))
     : GENERALIDADES_COTACAO;
 
   const numero = escHtml(c.numeroFormatado || "—");
@@ -3050,7 +3053,8 @@ async function exportarDreExcel() {
     linha(35, "Base CBS/IBS (Frete Total − ICMS)", { formula: "B16-B10" }, { formato: brl });
     linha(36, "CBS", { formula: "ROUND(B35*B32,2)" }, { formato: brl });
     linha(37, "IBS", { formula: "ROUND(B35*B33,2)" }, { formato: brl });
-    linha(38, "Faturamento Total (com CBS/IBS)", { formula: "B16+B36+B37" }, { negrito: true, formato: brl });
+    linha(38, "Faturamento Total (com CBS/IBS)", { formula: rt.naBase ? "B16+B36+B37+B52" : "B16+B36+B37" }, { negrito: true, formato: brl });
+    if (rt.naBase) linha(52, "ICMS sobre CBS/IBS (na base do ICMS; recebido e recolhido)", { formula: "ROUND((B36+B37)*B10/(B16-B10),2)" }, { formato: brl });
     ws.getCell("B17").value = { formula: "-B16*MAX(B11-B34,0)" };
 
   }
@@ -3816,6 +3820,7 @@ function cmCalcularCotacao() {
       ? [
           `<tr><td>CBS ${rtPct(rt.cbs)} (por fora)</td><td>${fmtBRL(porFora.cbs)}</td></tr>`,
           `<tr><td>IBS ${rtPct(rt.ibs)} (por fora)</td><td>${fmtBRL(porFora.ibs)}</td></tr>`,
+          ...(porFora.icmsExtra ? [`<tr><td>ICMS sobre CBS/IBS (${fmtNum(aliquota, 2)}%)</td><td>${fmtBRL(porFora.icmsExtra)}</td></tr>`] : []),
         ]
       : []),
     `<tr class="total"><td>Frete Total</td><td>${fmtBRL(porFora.total)}</td></tr>`,
@@ -4129,7 +4134,7 @@ $("cmBtnImprimir").addEventListener("click", () => {
 
 function linhasDetalheReforma(rt) {
   if (!rt) return [];
-  return [linhaCampo(`CBS (${rtPct(rt.cbs)}) por fora`, fmtBRL(rt.valorCbs)), linhaCampo(`IBS (${rtPct(rt.ibs)}) por fora`, fmtBRL(rt.valorIbs)), linhaCampo("Frete Total (com CBS/IBS)", fmtBRL(rt.total))];
+  return [linhaCampo(`CBS (${rtPct(rt.cbs)}) por fora`, fmtBRL(rt.valorCbs)), linhaCampo(`IBS (${rtPct(rt.ibs)}) por fora`, fmtBRL(rt.valorIbs)), ...(rt.icmsExtra ? [linhaCampo("ICMS sobre CBS/IBS", fmtBRL(rt.icmsExtra))] : []), linhaCampo("Frete Total (com CBS/IBS)", fmtBRL(rt.total))];
 }
 
 function abrirDetalheCotacaoManual(c) {

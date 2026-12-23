@@ -21,7 +21,8 @@ function dreAnaliticoFaturamento(m, frete, somado) {
     linhas +=
       item("= Frete com ICMS", frete, ' class="an-total"') +
       item(`CBS ${rtPct(somado.aliqCbs)} × base ${brl(somado.base)} (frete com ICMS − ICMS)`, somado.cbs) +
-      item(`IBS ${rtPct(somado.aliqIbs)} × base ${brl(somado.base)}`, somado.ibs);
+      item(`IBS ${rtPct(somado.aliqIbs)} × base ${brl(somado.base)}`, somado.ibs) +
+      (somado.icmsExtra ? item(`ICMS sobre CBS/IBS (CBS/IBS na base do ICMS)`, somado.icmsExtra) : "");
   } else if (!m) {
     linhas += item("Frete com ICMS", frete);
   }
@@ -59,12 +60,15 @@ function dreLinhasOperacional(d, opcoes = {}) {
   const credito = ci ? ci.credito : 0;
   const grupo = (nome) => `<tr class="dre-grupo"><td colspan="3">${nome}</td></tr>`;
   const custos = d.custoContratacao + d.pedagio + d.servicoAdicional + d.custoSeguro + d.comissao + d.custoFixo;
-  const impostos = d.icms + d.impostosFederais + debito - credito;
+  const icmsExtra = d.icmsExtra || 0; // ICMS sobre CBS/IBS, quando eles entram na base
+  const impostos = d.icms + icmsExtra + d.impostosFederais + debito - credito;
 
   linhas.push(linha("Faturamento Total", fat, dreAnaliticoFaturamento(d.composicao, frete, somado), { classe: "dre-forte" }));
 
   linhas.push(grupo("Impostos"));
-  linhas.push(linha("(−) ICMS", -d.icms, `ICMS por dentro do frete ${brl(frete)} (${perc(d.icms, frete)}) = <b>${brl(d.icms)}</b>`));
+  linhas.push(linha("(−) ICMS", -(d.icms + icmsExtra),
+    `ICMS por dentro do frete ${brl(frete)} (${perc(d.icms, frete)}) = ${icmsExtra ? brl(d.icms) : `<b>${brl(d.icms)}</b>`}` +
+    (icmsExtra ? `<br>ICMS sobre CBS/IBS = ${brl(icmsExtra)}<br>Total = <b>${brl(d.icms + icmsExtra)}</b>` : "")));
   if (ci) {
     linhas.push(linha("(−) IBS/CBS débito (sobre o faturamento)", -debito,
       `(Frete com ICMS ${brl(frete)} − ICMS ${brl(d.icms)}) = ${brl(ci.base)}; × ${rtPct(ci.aliquota)} = <b>${brl(debito)}</b>`));

@@ -3,7 +3,7 @@
 /* Data/hora do último deploy — atualizada manualmente a cada push, para o
    cabeçalho mostrar se a versão carregada é a mais recente (ajuda a detectar
    cache antigo de CDN, por exemplo). */
-const BUILD_TIMESTAMP = "23/12/2026 18:23";
+const BUILD_TIMESTAMP = "23/12/2026 18:38";
 
 const NOMES_PADRAO_EIXOS = {
   2: "Toco",
@@ -2890,6 +2890,13 @@ const GENERALIDADES_COTACAO = [
   ["Reforma tributária", "A partir de 1º/01/2027, os valores poderão ser acrescidos de CBS e IBS (EC 132/2023 e LC 214/2025), conforme a legislação vigente à época do fato gerador."],
 ];
 
+/** Condição "Reforma tributária" dos PDFs de cotação e de proposta, quando há CBS/IBS. */
+function textoReforma(rt, documento) {
+  return `CBS (${rtPct(rt.cbs)}) e IBS (${rtPct(rt.ibs)}) calculados por fora, sobre o frete sem o ICMS (EC 132/2023 e LC 214/2025). ` +
+    `Nesta ${documento}, ${rt.naBase ? "o CBS/IBS foi considerado" : "o CBS/IBS não foi considerado"} na base de cálculo do ICMS; a definição dessa base aguarda o posicionamento dos Estados. ` +
+    `Alterações de alíquota ou de entendimento serão repassadas conforme a legislação vigente.`;
+}
+
 function imprimirCotacao(id) {
   const c = historicoCotacoes.find((item) => item.id === id);
   if (!c) return;
@@ -2916,7 +2923,7 @@ function imprimirCotacao(id) {
   }
   if (naBase) linhas.push([`ICMS (${aliq}%)`, "Imposto estadual, por dentro, com CBS e IBS na base de cálculo", c.icmsEfetivo + (rt.icmsExtra || 0)]);
   const generalidades = rt
-    ? GENERALIDADES_COTACAO.map(([n, t]) => (n === "Reforma tributária" ? [n, `CBS (${rtPct(rt.cbs)}) e IBS (${rtPct(rt.ibs)}) calculados por fora, sobre o frete sem o ICMS (EC 132/2023 e LC 214/2025)${rt.naBase ? ", e incluídos na base de cálculo do ICMS" : ""}. Alterações de alíquota serão repassadas conforme a legislação vigente.`] : [n, t]))
+    ? GENERALIDADES_COTACAO.map(([n, t]) => (n === "Reforma tributária" ? [n, textoReforma(rt, "cotação")] : [n, t]))
     : GENERALIDADES_COTACAO;
 
   const numero = escHtml(c.numeroFormatado || "—");

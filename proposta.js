@@ -203,7 +203,7 @@ const PP_APRESENTACAO =
 const PP_CAMPOS = ["cliente", "cnpj", "contato", "email", "telefone", "validade", "prazo", "pagamento", "apresentacao", "seguroModo", "generalidades", "padrao", "observacoes"];
 
 function ppPadrao() {
-  return { cliente: "", cnpj: "", contato: "", email: "", telefone: "", validade: 5, prazo: "", pagamento: "", apresentacao: PP_APRESENTACAO, seguroModo: "pct", generalidades: "", padrao: "sim", observacoes: "" };
+  return { cliente: "", cnpj: "", contato: "", email: "", telefone: "", validade: 5, prazo: "", pagamento: "", apresentacao: PP_APRESENTACAO, seguroModo: "valor", generalidades: "", padrao: "sim", observacoes: "" };
 }
 function ppLer() {
   return Object.fromEntries(PP_CAMPOS.map((k) => [k, $(`pp_${k}`).value.trim()]));
@@ -224,7 +224,7 @@ function ppItens(texto) {
 }
 const PP_CONDICOES_OPCIONAIS = ["Ajudante", "Tempo de descarga", "Descarga sem ajudante"];
 
-function ppHtml(c, p) {
+function ppHtml(c, p, separarAceite = false) {
   const numero = escHtml(c.numeroFormatado || "—");
   const veic = veiculosTable.find((v) => v.tipo === c.tipoVeiculoMercado);
   const pesoMax = veic && veic.pesoMax ? `${fmtNum(veic.pesoMax, 0)} kg` : "";
@@ -234,9 +234,9 @@ function ppHtml(c, p) {
   const linhas = [["Frete peso", c.fretePesoEfetivo]];
   const pctSeguro = c.entradas?.pctSeguro || c.pctAdvalorem || (c.valorMercadoria ? (c.advalorem / c.valorMercadoria) * 100 : 0);
   const txtSeguro = pctSeguro ? `${Number(pctSeguro).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 4 })}% sobre o valor da mercadoria` : "";
-  // no PDF sai o percentual ou o valor, conforme marcado; o total inclui o seguro nos dois casos
-  const mostrarPct = p.seguroModo !== "valor" && !!txtSeguro;
-  if ((c.advalorem || 0) > 0) linhas.push(mostrarPct ? ["Seguro (sobre o valor da mercadoria, incluído no total)", txtSeguro.split(" ")[0]] : ["Seguro da mercadoria", c.advalorem]);
+  // "Imprimir valores: Não" sai como tabela de condições: percentuais, sem pedágio/ICMS em R$ e sem total
+  const semValores = p.seguroModo === "pct";
+  if ((c.advalorem || 0) > 0) linhas.push(["Seguro da mercadoria", c.advalorem]);
   if ((c.pedagio || 0) > 0) linhas.push(["Pedágio", c.pedagio]);
   const naBase = !!(rt && rt.naBase);
   if (!naBase) linhas.push([`ICMS (${aliq}%)`, c.icmsEfetivo]);
@@ -247,18 +247,24 @@ function ppHtml(c, p) {
   // CBS/IBS na base do ICMS: o ICMS sai numa linha só, já com a parte sobre eles
   if (naBase) linhas.push([`ICMS (${aliq}%)`, c.icmsEfetivo + (rt.icmsExtra || 0)]);
   const total = rt ? rt.total : c.totalEfetivo;
+  if (semValores) {
+    linhas.splice(1);
+    if ((c.advalorem || 0) > 0 && txtSeguro) linhas.push(["Seguro (sobre o valor da mercadoria)", txtSeguro.split(" ")[0]]);
+    if (rt) linhas.push(["CBS", rtPct(rt.cbs)], ["IBS", rtPct(rt.ibs)]);
+    linhas.push(["ICMS", "Conforme legislação"], ["Pedágio", "Conforme trecho operacional"]);
+  }
 
   const gerais = ppItens(p.generalidades);
   const condicoes = GENERALIDADES_COTACAO.filter(([n]) => p.padrao !== "nao" || !PP_CONDICOES_OPCIONAIS.includes(n)).map(([n, t]) => {
-    if (n === "Seguro" && mostrarPct && (c.advalorem || 0) > 0) return [n, `Seguro de ${txtSeguro}. ${t}`];
+    if (n === "Seguro" && semValores && txtSeguro && (c.advalorem || 0) > 0) return [n, `Seguro de ${txtSeguro}. ${t}`];
     if (n === "Validade") return [n, `Valores válidos por ${validade} dias úteis a partir da emissão e sujeitos à confirmação de disponibilidade de veículo.`];
-    if (n === "Reforma tributária" && rt) return [n, `CBS (${rtPct(rt.cbs)}) e IBS (${rtPct(rt.ibs)}) calculados por fora, sobre o frete sem o ICMS (EC 132/2023 e LC 214/2025)${rt.naBase ? ", e incluídos na base de cálculo do ICMS" : ""}. Alterações de alíquota serão repassadas conforme a legislação vigente.`];
+    if (n === "Reforma tributária" && rt) return [n, textoReforma(rt, "proposta")];
     return [n, t];
   });
   if (p.prazo) condicoes.unshift(["Prazo de coleta / entrega", ppTexto(p.prazo)]);
   if (p.pagamento) condicoes.unshift(["Condição de pagamento", ppTexto(p.pagamento)]);
 
-  const paginas = gerais.length ? 3 : 2; // generalidades longas ocupam a página 2 junto das condições
+  const paginas = separarAceite ? 3 : 2;
   const faixa = `<header class="pp-faixa"><b>PORTO<span>EX</span></b><span>Proposta Comercial Nº ${numero}</span></header>`;
   const rodape = (n) => `<div class="pp-rodape">
       <div><b>Matriz Itajaí/SC</b> (47) 3348-1714</div><div><b>Filial São Paulo/SP</b> (11) 3498-0141</div>
@@ -289,14 +295,14 @@ function ppHtml(c, p) {
       <div class="pp-fichas">
         <div><small>Modalidade</small><b>Carga lotação dedicada</b></div>
         <div><small>Veículo</small><b>${escHtml(c.tipoVeiculoMercado || "A definir")}${pesoMax ? ` · até ${pesoMax}` : ""}</b></div>
-        ${c.valorMercadoria ? `<div><small>Valor da mercadoria</small><b>${fmtBRL(c.valorMercadoria)}</b></div>` : ""}
+        ${c.valorMercadoria && !semValores ? `<div><small>Valor da mercadoria</small><b>${fmtBRL(c.valorMercadoria)}</b></div>` : ""}
       </div>
 
       <h3>Investimento</h3>
       <table class="pp-preco">
         ${linhas.map(([n, v]) => `<tr><td>${escHtml(n)}</td><td>${typeof v === "string" ? v : fmtBRL(v)}</td></tr>`).join("")}
       </table>
-      <div class="pp-total"><span>VALOR TOTAL DO TRANSPORTE</span><b>${fmtBRL(total)}</b></div>
+      ${semValores ? "" : `<div class="pp-total"><span>VALOR TOTAL DO TRANSPORTE</span><b>${fmtBRL(total)}</b></div>`}
     </div>
     ${rodape(1)}
   </section>
@@ -310,15 +316,7 @@ function ppHtml(c, p) {
       </div>
       ${gerais.length ? `<h3>Generalidades</h3><ul class="pp-gerais">${gerais.map((g) => `<li>${escHtml(g)}</li>`).join("")}</ul>` : ""}
       ${p.observacoes ? `<div class="pp-obs"><b>Observações</b><p>${ppTexto(p.observacoes)}</p></div>` : ""}
-      ${gerais.length ? `</div>${rodape(2)}</section><section class="pp-pagina">${faixa}<div class="pp-corpo">` : ""}
-
-      <h3>Por que a PortoEx</h3>
-      <div class="pp-cards">
-        <div><b>Desde 2007</b><p>Experiência em cadeia logística e comércio exterior, a partir do complexo portuário de Itajaí.</p></div>
-        <div><b>Itajaí e São Paulo</b><p>Matriz e filial com atendimento próximo e cobertura nacional.</p></div>
-        <div><b>Sob medida</b><p>Lotação, veículo dedicado, contêiner, DTA e projetos logísticos com data e hora agendadas.</p></div>
-        <div><b>Cuidado e clareza</b><p>Sua carga tratada como extensão do seu negócio, com informação transparente.</p></div>
-      </div>
+      ${separarAceite ? `</div>${rodape(2)}</section><section class="pp-pagina">${faixa}<div class="pp-corpo">` : ""}
 
       <h3>Aceite</h3>
       <p class="pp-aceite-txt">Declaramos estar de acordo com os valores e as condições desta proposta.</p>
@@ -332,13 +330,21 @@ function ppHtml(c, p) {
   </section>`;
 }
 
+let ppSepararAceite = false;
+/** A folha tem altura fixa: alguma página da prévia passou do fim? */
+const ppTransbordou = () => [...$("ppPrevia").querySelectorAll(".pp-pagina")].some((s) => s.scrollHeight > s.clientHeight + 2);
+
 function ppAtualizarPrevia() {
   const c = historicoCotacoes.find((x) => x.id === ppId);
   if (!c) return;
-  $("ppPrevia").innerHTML = ppHtml(c, ppLer());
-  // a folha tem altura fixa: avisa quando o texto passa do fim dela
-  const cortou = [...$("ppPrevia").querySelectorAll(".pp-pagina")].some((s) => s.scrollHeight > s.clientHeight + 2);
-  if (cortou) $("ppMsg").textContent = "Atenção: o texto não coube na página. Reduza as generalidades ou observações.";
+  const p = ppLer();
+  ppSepararAceite = false;
+  $("ppPrevia").innerHTML = ppHtml(c, p);
+  if (ppTransbordou()) {
+    ppSepararAceite = true;
+    $("ppPrevia").innerHTML = ppHtml(c, p, true);
+  }
+  if (ppTransbordou()) $("ppMsg").textContent = "Atenção: o texto não coube na página. Reduza as generalidades ou observações.";
   else if ($("ppMsg").textContent.startsWith("Atenção")) $("ppMsg").textContent = "";
 }
 
@@ -379,7 +385,8 @@ function ppImprimir() {
   const c = historicoCotacoes.find((x) => x.id === ppId);
   if (!c) return;
   const p = ppLer();
-  $("cotacaoPrint").innerHTML = ppHtml(c, p);
+  ppAtualizarPrevia(); // decide em quantas páginas sai
+  $("cotacaoPrint").innerHTML = ppHtml(c, p, ppSepararAceite);
   const tituloOriginal = document.title;
   const estiloPagina = document.createElement("style");
   estiloPagina.textContent = "@page { size: A4; margin: 0; }";

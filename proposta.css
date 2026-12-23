@@ -65,11 +65,10 @@
 /* condições e generalidades na mesma folha: espaçamento menor */
 .pp-pagina:has(.pp-gerais) h3 { margin: 3.5mm 0 2mm; }
 .pp-pagina:has(.pp-gerais) .pp-condicoes > div { padding: .9mm 0; }
+.pp-pagina:has(.pp-gerais) .pp-assinaturas { margin-top: 10mm; }
+.pp-pagina:has(.pp-gerais) .pp-lema { margin-top: 3mm; }
 .pp-obs { margin-top: 3mm; background: var(--c); border-radius: 2mm; padding: 3mm 4mm; font-size: 9pt; }
 .pp-obs b { color: var(--n); }
-.pp-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 3mm; }
-.pp-cards > div { background: var(--c); border-top: .9mm solid var(--n); border-radius: 0 0 2mm 2mm; padding: 2.5mm 3.5mm; font-size: 8.5pt; }
-.pp-cards b { display: block; font-size: 10pt; color: var(--n); margin-bottom: .6mm; }
 .pp-pagina .pp-aceite-txt { font-size: 9pt; color: var(--m); }
 .pp-assinaturas { display: flex; gap: 12mm; margin-top: 13mm; text-align: center; }
 .pp-assinaturas > div { flex: 1; font-size: 8.5pt; }

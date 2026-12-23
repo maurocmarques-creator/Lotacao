@@ -93,6 +93,9 @@ function dmCarregar(id) {
   set("mkpSelecionadoManual", e.mkp ?? "");
   if (c.vendedor) set("dmVendedor", c.vendedor);
   set("dreManualFretePeso", e.fretePeso || 0);
+  // cotação salva mantém o Frete Peso gravado, a não ser que ele tenha sido automático
+  $("dreManualFretePeso").dataset.manual = e.fretePesoManual === false ? "" : "1";
+  $("dreManualComissao").checked = e.comissaoOn ?? e.pctComissao > 0;
   set("dreManualPctSeguro", e.pctSeguro ?? 0.1);
   set("dreManualCustoContratacao", e.custoContratacao || 0);
   set("dreManualPedagio", e.pedagio || 0);
@@ -113,6 +116,8 @@ function dmNova() {
   ["dreManualOrigem", "dreManualDestino"].forEach((i) => ($(i).value = ""));
   ["dreManualFretePeso", "dreManualCustoContratacao", "dreManualPedagio", "dreManualCustoExtra", "dreManualValorMercadoria"].forEach((i) => ($(i).value = "0"));
   $("dreManualPctSeguro").value = "0.10";
+  $("dreManualFretePeso").dataset.manual = "";
+  $("dreManualComissao").checked = false;
   dreManualUfOrigem = "";
   dreManualUfDestino = "";
   calcularDreManual();
@@ -123,8 +128,10 @@ function dmNova() {
 /** DRE salvo de uma cotação do DRE Manual, aberto pelo número no Histórico. */
 function renderDreSalvo(c) {
   const e = c.entradas || {};
-  const d = calcularDreLado(c.totalEfetivo, e.custoContratacao + e.custoExtra, c.icmsEfetivo, e.pedagio, e.valorMercadoria,
-    e.pctImpostos, e.pctComissao, e.pctCustoFixo, e.custoExtra, "", rtLer("dreProjetado"), rtRegime("dreProjetado"));
+  const calc = (pct) => calcularDreLado(c.totalEfetivo, e.custoContratacao + e.custoExtra, c.icmsEfetivo, e.pedagio, e.valorMercadoria,
+    e.pctImpostos, pct, e.pctCustoFixo, e.custoExtra, "", rtLer("dreProjetado"), rtRegime("dreProjetado"));
+  // cotações anteriores à flag continuam como foram salvas
+  const d = e.comissaoOn === undefined ? calc(e.pctComissao) : dreComComissao(calc, e.pctComissao);
   if (e.fretePeso > 0) d.composicao = composicaoDe(c);
   preencherTabelaDre("dreTabelaEfetivo", d);
 }

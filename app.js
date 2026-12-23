@@ -3,7 +3,7 @@
 /* Data/hora do último deploy — atualizada manualmente a cada push, para o
    cabeçalho mostrar se a versão carregada é a mais recente (ajuda a detectar
    cache antigo de CDN, por exemplo). */
-const BUILD_TIMESTAMP = "23/12/2026 17:21";
+const BUILD_TIMESTAMP = "23/12/2026 17:47";
 
 const NOMES_PADRAO_EIXOS = {
   2: "Toco",
@@ -3610,9 +3610,38 @@ configurarAutocompleteCidadeElementos($("dreManualDestino"), $("listDreManualDes
  * mesma alíquota cadastrada na aba ICMS pra essa Origem/Destino. O resto do DRE (Impostos
  * Federais, Comissão, Custo Fixo) usa os percentuais do MKP escolhido, igual ao resto do app. */
 let dmUltimo = null; // último cálculo do DRE Manual (usado ao salvar no Histórico)
+const DM_PCT_COMISSAO = 3;
+
+/** Comissão só entra se o resultado não ficar negativo com ela. calc(pct) devolve o DRE. */
+function dreComComissao(calc, pct) {
+  const d = calc(pct);
+  if (!(pct > 0) || (d.resultadoFinal ?? d.resultado) >= 0) return d;
+  return { ...calc(0), comissaoZerada: true };
+}
+
+/** Frete Peso automático = Custo Contratação (sem o pedágio embutido, que já é somado à parte) ÷ MKP.
+ *  Se o usuário digitar outro valor, fica o dele até clicar em "voltar ao automático". */
+function dmPreencherFretePeso() {
+  const campo = $("dreManualFretePeso");
+  const manual = campo.dataset.manual === "1";
+  const custo = parseFloat($("dreManualCustoContratacao").value) || 0;
+  const pedagio = parseFloat($("dreManualPedagio").value) || 0;
+  const { mkp } = mkpAtivoManual();
+  const semPedagio = Math.max(custo - pedagio, 0);
+  if (!manual) campo.value = mkp && semPedagio ? rtCentavos(semPedagio / mkp).toFixed(2) : "0";
+  $("dreManualFretePesoInfo").textContent = manual
+    ? "Valor alterado à mão."
+    : !mkp
+      ? "MKP indefinido: digite o Frete Peso."
+      : custo
+        ? `Automático: ${pedagio ? `(contratação ${fmtBRL(custo)} − pedágio ${fmtBRL(pedagio)})` : `contratação ${fmtBRL(custo)}`} ÷ MKP ${fmtNum(mkp, 4)}`
+        : "Automático: preencha o Custo Contratação.";
+  $("dreManualFretePesoAuto").hidden = !manual;
+}
 
 function calcularDreManual() {
   dmUltimo = null;
+  dmPreencherFretePeso();
   // Frete Total é sempre resultado: Frete Peso + Seguro (% da mercadoria) + Pedágio, ICMS por dentro.
   const fretePeso = parseFloat($("dreManualFretePeso").value) || 0;
   const seguroFrete = rtCentavos((parseFloat($("dreManualValorMercadoria").value) || 0) * ((parseFloat($("dreManualPctSeguro").value) || 0) / 100));
@@ -3634,7 +3663,7 @@ function calcularDreManual() {
   if (!dreManualUfOrigem || !dreManualUfDestino || !fretePeso) {
     $("dreManualTabela").innerHTML = "";
     $("dreManualVazio").hidden = false;
-    $("dreManualVazio").textContent = "Preencha Origem, Destino e o Frete Peso para calcular.";
+    $("dreManualVazio").textContent = "Preencha Origem, Destino e o Custo Contratação (ou o Frete Peso) para calcular.";
     $("dreManualPctBox").hidden = true;
     $("dreManualIcmsInfo").textContent = "";
     return;
@@ -3663,20 +3692,22 @@ function calcularDreManual() {
   // "Custo da Contratação" do DRE, só o valor digitado MENOS o pedágio digitado; o Custo
   // Extra continua à parte, como sua própria linha, sem entrar nessa subtração.
   const custoBase = custoContratacao + custoExtra;
-  const dManual = calcularDreLado(
+  const comissaoOn = $("dreManualComissao").checked;
+  const pctComissao = comissaoOn ? DM_PCT_COMISSAO : 0;
+  const dManual = dreComComissao((pct) => calcularDreLado(
     freteTotal,
     custoBase,
     icms,
     pedagio,
     valorMercadoria,
     ativo.pctImpostos,
-    ativo.pctComissao,
+    pct,
     ativo.pctCustoFixo,
     custoExtra,
     "",
     rtLer("dreManual"),
     rtRegime("dreManual")
-  );
+  ), pctComissao);
   dManual.composicao = montagem;
   if (montagem) $("dreManualFreteCalc").innerHTML = dreLinhaFaturamento(montagem, freteTotal, dManual.somado);
   preencherTabelaDre("dreManualTabela", dManual);
@@ -3686,7 +3717,8 @@ function calcularDreManual() {
     entradas: {
       freteTotal, fretePeso: montagem ? montagem.fretePeso : 0, pctSeguro: parseFloat($("dreManualPctSeguro").value) || 0,
       custoContratacao, pedagio, custoExtra, valorMercadoria, mkp: $("mkpSelecionadoManual").value,
-      pctImpostos: ativo.pctImpostos, pctComissao: ativo.pctComissao, pctCustoFixo: ativo.pctCustoFixo,
+      pctImpostos: ativo.pctImpostos, pctComissao, comissaoOn, pctCustoFixo: ativo.pctCustoFixo,
+      fretePesoManual: $("dreManualFretePeso").dataset.manual === "1",
     },
   };
 
@@ -3697,6 +3729,20 @@ function calcularDreManual() {
     $("dreManualPctBox").hidden = true;
   }
 }
+
+// antes dos demais: marca que o Frete Peso foi digitado, para o cálculo não sobrescrever
+$("dreManualFretePeso").addEventListener("input", (ev) => (ev.target.dataset.manual = "1"));
+// campo deixado vazio volta ao automático
+$("dreManualFretePeso").addEventListener("change", (ev) => {
+  if (ev.target.value === "") { ev.target.dataset.manual = ""; calcularDreManual(); }
+});
+$("dreManualFretePesoAuto").addEventListener("click", () => {
+  $("dreManualFretePeso").dataset.manual = "";
+  calcularDreManual();
+});
+$("dreManualComissao").addEventListener("change", calcularDreManual);
+// MKP pode ter mudado em Parâmetros de Venda enquanto a aba estava fechada
+document.querySelector('.tab-btn[data-tab="dreManual"]')?.addEventListener("click", calcularDreManual);
 
 [
   "dreManualFretePeso",

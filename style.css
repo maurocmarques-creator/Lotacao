@@ -512,6 +512,8 @@ footer { text-align: center; color: var(--gray-500); font-size: 11.5px; padding:
 .cm-campos input[type="number"] { width: 100%; min-width: 0; }
 .cm-campos label.cm-check { flex-direction: row; align-items: center; gap: 8px; align-self: end; padding-bottom: 8px; }
 .cm-campos label.cm-check input { width: 16px; height: 16px; padding: 0; }
+label.dm-check { display: flex; flex-direction: row; align-items: center; gap: 8px; margin: 10px 0; font-weight: 600; cursor: pointer; }
+label.dm-check input { width: 16px; height: 16px; min-width: 16px; flex: 0 0 16px; padding: 0; }
 #cmPctBox[hidden], #cmComparaBox[hidden] { display: none; }
 #cmComparaBox { margin-top: 18px; }
 

@@ -3,7 +3,7 @@
 /* Data/hora do último deploy — atualizada manualmente a cada push, para o
    cabeçalho mostrar se a versão carregada é a mais recente (ajuda a detectar
    cache antigo de CDN, por exemplo). */
-const BUILD_TIMESTAMP = "23/12/2026 17:13";
+const BUILD_TIMESTAMP = "23/12/2026 17:21";
 
 const NOMES_PADRAO_EIXOS = {
   2: "Toco",
@@ -1365,25 +1365,31 @@ function calcularLinhaComposicao(custoBase, mkp, advalorem, pedagio, aliquota, p
   return { fretePeso, advalorem, pedagio, icms, total };
 }
 
-/** Linhas de CBS/IBS por fora de uma coluna da composição (só quando o seletor está ligado). */
-function linhasReformaComposicao(prefixo, linha) {
+/** Com o seletor de CBS/IBS ligado, ajusta a própria coluna: mostra CBS e IBS na ordem da conta
+ *  (antes do ICMS quando entram na base dele) e atualiza o ICMS e o Total Venda. Só muda a tela:
+ *  linha.total e linha.icms continuam sendo o frete sem CBS/IBS. */
+function aplicarReformaColuna(prefixo, linha) {
   const r = linha && linha.reforma;
-  if (!r) return "";
-  return `<tr class="rt-linha"><td>CBS ${rtPct(r.aliqCbs)}</td><td id="comp${prefixo}Cbs">${fmtBRL(r.cbs)}</td></tr>
-    <tr class="rt-linha"><td>IBS ${rtPct(r.aliqIbs)}</td><td id="comp${prefixo}Ibs">${fmtBRL(r.ibs)}</td></tr>
-    ${r.icmsExtra ? `<tr class="rt-linha"><td>ICMS sobre CBS/IBS</td><td>${fmtBRL(r.icmsExtra)}</td></tr>` : ""}
-    <tr class="total rt-linha"><td>Faturamento Total (com CBS/IBS)</td><td id="comp${prefixo}TotalRt">${fmtBRL(r.total)}</td></tr>`;
+  if (!r) return;
+  const linhaDe = (id) => $(id).closest("tr");
+  linhaDe(r.naBase ? `comp${prefixo}Icms` : `comp${prefixo}Total`).insertAdjacentHTML(
+    "beforebegin",
+    `<tr class="rt-linha"><td>CBS ${rtPct(r.aliqCbs)}</td><td id="comp${prefixo}Cbs">${fmtBRL(r.cbs)}</td></tr>
+    <tr class="rt-linha"><td>IBS ${rtPct(r.aliqIbs)}</td><td id="comp${prefixo}Ibs">${fmtBRL(r.ibs)}</td></tr>`
+  );
+  $(`comp${prefixo}Icms`).textContent = fmtBRL(linha.icms + r.icmsExtra);
+  $(`comp${prefixo}Total`).textContent = fmtBRL(r.total);
 }
 
 function preencherColunaComposicao(prefixo, linha) {
   const tbodyFixo = $(`comp${prefixo}Total`).closest("tbody");
   tbodyFixo.querySelectorAll(".rt-linha").forEach((tr) => tr.remove());
-  tbodyFixo.insertAdjacentHTML("beforeend", linhasReformaComposicao(prefixo, linha));
   $(`comp${prefixo}FretePeso`).textContent = linha ? fmtBRL(linha.fretePeso) : "—";
   $(`comp${prefixo}Advalorem`).textContent = linha ? fmtBRL(linha.advalorem) : "—";
   $(`comp${prefixo}Pedagio`).textContent = linha ? fmtBRL(linha.pedagio) : "—";
   $(`comp${prefixo}Icms`).textContent = linha && linha.icms !== null ? fmtBRL(linha.icms) : "—";
   $(`comp${prefixo}Total`).textContent = linha && linha.total !== null ? fmtBRL(linha.total) : "—";
+  aplicarReformaColuna(prefixo, linha);
 }
 
 /** Coluna de Composição que pode não ter dado disponível (SPOT sem cadastro, Custo Efetivo
@@ -1401,8 +1407,8 @@ function preencherColunaOpcional(tbodyId, prefixo, linha, mensagemVazia) {
     <tr><td>Pedágio</td><td id="comp${prefixo}Pedagio">${fmtBRL(linha.pedagio)}</td></tr>
     <tr><td>ICMS</td><td id="comp${prefixo}Icms">${linha.icms !== null ? fmtBRL(linha.icms) : "—"}</td></tr>
     <tr class="total"><td>Total Venda</td><td id="comp${prefixo}Total">${linha.total !== null ? fmtBRL(linha.total) : "—"}</td></tr>
-    ${linhasReformaComposicao(prefixo, linha)}
   `;
+  aplicarReformaColuna(prefixo, linha);
 }
 
 function atualizarComposicao() {

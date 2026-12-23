@@ -131,7 +131,7 @@ function renderDreSalvo(c) {
 function abrirDreSalvo(c) {
   dreAtualCotacaoId = c.id;
   $("dreNumeroCotacao").textContent = `— Cotação Nº ${c.numeroFormatado} (DRE manual)`;
-  $("dreSubtitulo").textContent = `${c.origem || "?"} → ${c.destino || "?"} · ${fmtDataHora(c.criadoEm)} · Vendedor: ${c.vendedor || "—"} · Frete Total: ${fmtBRL(c.totalEfetivo)}`;
+  $("dreSubtitulo").textContent = `${c.origem || "?"} → ${c.destino || "?"} · ${fmtDataHora(c.criadoEm)} · Vendedor: ${c.vendedor || "—"} · Frete Total: ${fmtBRL(c.reforma?.total ?? c.totalEfetivo)}`;
   $("dreSingleBox").hidden = false;
   $("dreManualLadoALado").hidden = true;
   $("dreSingleTitulo").textContent = "DRE Manual";
@@ -157,7 +157,7 @@ function abrirDetalheDreSalvo(c) {
     linhaCampo("Seguro", fmtBRL(c.advalorem)),
     linhaCampo("Pedágio", fmtBRL(c.pedagio)),
     linhaCampo("ICMS", fmtBRL(c.icmsEfetivo)),
-    linhaCampo("Frete Total", fmtBRL(c.totalEfetivo)),
+    linhaCampo(c.reforma ? "Frete com ICMS" : "Frete Total", fmtBRL(c.totalEfetivo)),
     ...linhasDetalheReforma(c.reforma),
   ];
   $("detalheCotacaoTabela").innerHTML = linhas.join("");

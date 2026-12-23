@@ -548,6 +548,7 @@ table.dre-table tr.dre-op-linha td:nth-child(3) { width: 76px; font-size: 12px; 
 table.dre-table tr.dre-neg td:nth-child(2) { color: #c0392b; font-weight: 700; }
 table.dre-table tr.dre-pos td:nth-child(2) { color: #1d4ed8; font-weight: 700; }
 table.dre-table tr.dre-info td { color: var(--gray-500); font-style: italic; }
+table.dre-table tr.dre-grupo td { padding: 6px 14px; background: #f4f6f9; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--blue-900); text-align: left; border-bottom: 1px solid var(--gray-200); }
 table.dre-table tr.dre-forte td, table.dre-table tr.dre-total td, table.dre-table tr.dre-margem td { font-weight: 700; }
 table.dre-table tr.dre-total td { border-top: 2px solid var(--blue-900); font-size: 15px; }
 table.dre-table tr.dre-margem td { font-size: 15px; background: var(--gray-100); }

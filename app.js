@@ -3,7 +3,7 @@
 /* Data/hora do último deploy — atualizada manualmente a cada push, para o
    cabeçalho mostrar se a versão carregada é a mais recente (ajuda a detectar
    cache antigo de CDN, por exemplo). */
-const BUILD_TIMESTAMP = "23/12/2026 16:36";
+const BUILD_TIMESTAMP = "23/12/2026 16:48";
 
 const NOMES_PADRAO_EIXOS = {
   2: "Toco",
@@ -2444,7 +2444,7 @@ function renderHistorico() {
       <td>${manual ? "—" : fmtNum(c.km, 1)}</td>
       <td>${fmtBRL(c.pedagio)}</td>
       <td>${fmtBRL(c.valorMercadoria)}</td>
-      ${manual ? `<td colspan="3">Frete Total: <b>${fmtBRL(c.totalEfetivo)}</b></td>` : `<td>${fmtBRL(c.totalAntt)}</td>
+      ${manual ? `<td colspan="3">Frete Total: <b>${fmtBRL(c.reforma?.total ?? c.totalEfetivo)}</b></td>` : `<td>${fmtBRL(c.totalAntt)}</td>
       <td>${fmtBRL(c.totalMerc)}</td>
       <td>${c.spotDisponivel ? fmtBRL(c.totalSpot) : "—"}</td>`}
       <td><button type="button" class="btn-secondary btn-imprimir-cotacao" data-imprimir-cotacao="${c.id}" title="Imprimir cotação formal (PDF)">Imprimir</button> <button type="button" class="btn-secondary btn-imprimir-cotacao" data-proposta="${c.id}" title="Proposta comercial para o cliente">${c.proposta ? "Proposta ✓" : "Proposta"}</button>${manual ? ` <button type="button" class="btn-secondary btn-imprimir-cotacao" data-editar-cotacao="${c.id}" title="Voltar para a Cotação Manual para corrigir e atualizar">Editar</button>` : ""}</td>
@@ -2730,16 +2730,25 @@ function calcularDreLado(freteTotal, custoOperacao, icmsRS, pedagio, valorMercad
 
   const custoFixo = freteTotal * (pctCustoFixo / 100);
   let resultado = receitaOperacionalLiquida - custoFixo;
+  // CBS/IBS (nos dois regimes quando somados; no lucro real também quando não somados):
+  // débito sobre o frete sem o ICMS, crédito sobre o custo de contratação e o custo do seguro.
+  const taxas = lucroReal ? regime : rt;
+  let cbsIbs = null;
+  if (taxas) {
+    const sobreFrete = rtCalcular(freteTotal, icms, { cbs: taxas.cbs, ibs: taxas.ibs });
+    const aliquota = taxas.cbs + taxas.ibs;
+    const debito = sobreFrete.cbs + sobreFrete.ibs;
+    const creditoContratacao = rtCentavos(custoContratacao * (aliquota / 100));
+    const creditoSeguro = rtCentavos(custoSeguro * (aliquota / 100));
+    const credito = creditoContratacao + creditoSeguro;
+    cbsIbs = { base: sobreFrete.base, aliquota, debito, creditoContratacao, creditoSeguro, credito, aPagar: debito - credito };
+    // somado ao preço: o cliente paga o débito por cima do frete
+    resultado = resultado - (debito - credito) + (rt ? debito : 0);
+  }
   let real = null;
   if (lucroReal) {
-    const taxas = { cbs: regime.cbs, ibs: regime.ibs };
-    const sobreFrete = rtCalcular(freteTotal, icms, taxas);
-    const debito = sobreFrete.cbs + sobreFrete.ibs;
-    const credito = rtCentavos(custoContratacao * ((regime.cbs + regime.ibs) / 100));
-    const cobrado = rt ? debito : 0; // "por fora": o cliente paga o débito por cima do frete
-    resultado = resultado - (debito - credito) + cobrado;
     const irpj = resultado > 0 ? rtCentavos(resultado * (regime.irpj / 100)) : 0;
-    real = { aliquota: regime.cbs + regime.ibs, debito, credito, aPagar: debito - credito, cobrado, pctIrpj: regime.irpj, irpj, liquido: resultado - irpj };
+    real = { aliquota: cbsIbs.aliquota, debito: cbsIbs.debito, credito: cbsIbs.credito, aPagar: cbsIbs.aPagar, pctIrpj: regime.irpj, irpj, liquido: resultado - irpj };
   }
   const resultadoFinal = real ? real.liquido : resultado;
   // CBS e IBS somados ao preço fazem parte do Faturamento Total (base = frete com ICMS − ICMS).
@@ -2754,7 +2763,7 @@ function calcularDreLado(freteTotal, custoOperacao, icmsRS, pedagio, valorMercad
     custoSeguro, comissao, custoVariavel,
     receitaOperacionalLiquida, custoFixo, resultado, resultadoPct,
     pctFederais, real, resultadoFinal,
-    faturamento, somado,
+    faturamento, somado, cbsIbs,
   };
 }
 
@@ -3043,11 +3052,17 @@ async function exportarDreExcel() {
     linha(37, "IBS", { formula: "ROUND(B35*B33,2)" }, { formato: brl });
     linha(38, "Faturamento Total (com CBS/IBS)", { formula: "B16+B36+B37" }, { negrito: true, formato: brl });
     ws.getCell("B17").value = { formula: "-B16*MAX(B11-B34,0)" };
-    ws.getCell("B29").value = { formula: "B28/B38" };
+
   }
 
   const regime = rtRegime("dreProjetado");
-  if (rt && !regime.real) linha(39, "(-) CBS/IBS a recolher", { formula: "-(B36+B37)" }, { formato: brl });
+  if (rt && !regime.real) {
+    ws.getCell("A28").value = "(=) Resultado antes de CBS/IBS";
+    linha(39, "(-) CBS/IBS débito (sobre o faturamento)", { formula: "-(B36+B37)" }, { formato: brl });
+    linha(40, "(+) CBS/IBS crédito (contratação + seguro)", { formula: "ROUND(-B20*(B32+B33),2)+ROUND(-B23*(B32+B33),2)" }, { formato: brl });
+    linha(41, "(=) Resultado", { formula: "B28+B36+B37+B39+B40" }, { negrito: true, formato: brl });
+    linha(42, "Resultado % do Faturamento", { formula: "B41/B38" }, { formato: pct });
+  }
   if (regime.real) {
     linha(40, "Lucro real", null, { negrito: true });
     linha(41, "% CBS + IBS", (regime.cbs + regime.ibs) / 100, { formato: pct });
@@ -3056,7 +3071,7 @@ async function exportarDreExcel() {
     ws.getCell("B17").value = 0; // sem imposto federal sobre o frete
     ws.getCell("A17").value = "(-) Impostos Federais (não há no lucro real)";
     linha(43, "CBS/IBS sobre o frete (débito)", { formula: "ROUND((B16-B10)*B41,2)" }, { formato: brl });
-    linha(44, "Crédito CBS/IBS sobre a contratação", { formula: "ROUND(-B20*B41,2)" }, { formato: brl });
+    linha(44, "Crédito CBS/IBS (contratação + seguro)", { formula: "ROUND(-B20*B41,2)+ROUND(-B23*B41,2)" }, { formato: brl });
     linha(45, "CBS/IBS a pagar (débito - crédito)", { formula: "B43-B44" }, { formato: brl });
     linha(46, "CBS/IBS cobrado do cliente (por fora)", rt ? { formula: "B43" } : 0, { formato: brl });
     linha(47, "(=) Resultado (lucro real)", { formula: "B28-B45+B46" }, { negrito: true, formato: brl });
@@ -3700,7 +3715,7 @@ const cmNum = (id) => parseFloat($(id).value) || 0;
 const cmCampo = (p, k) => $(`cm${p}${k}`);
 const CM_CAMPOS_DRE = [
   ["custo", "Custo da Contratação (R$) — com pedágio e custo extra"],
-  ["frete", "Frete Total (R$)"],
+  ["frete", "Frete com ICMS (R$)"],
   ["pedagio", "Pedágio (R$)"],
   ["extra", "Custo Extra (R$)"],
   ["mercadoria", "Valor da Mercadoria (R$)"],
@@ -3718,7 +3733,7 @@ function cmMontarColunas() {
         <label class="cm-check"><input type="checkbox" id="cm${p}ComOn"> Terá comissão: <b id="cm${p}ComTxt">Não</b></label>
         <label>% Comissão<input type="number" id="cm${p}PctCom" min="0" step="0.01"></label>
       </div>
-      <p class="sem-spot" id="cm${p}Vazio">Preencha o Frete Total para calcular.</p>
+      <p class="sem-spot" id="cm${p}Vazio">Preencha o Frete com ICMS para calcular.</p>
       <table class="composicao-table dre-table" id="cm${p}Tabela"></table>
     </div>`;
   $("cmDreCols").innerHTML =
@@ -3797,14 +3812,13 @@ function cmCalcularCotacao() {
     `<tr><td>Seguro (${fmtNum(pctSeguro, 2)}% da mercadoria)</td><td>${fmtBRL(seguro)}</td></tr>`,
     `<tr><td>Pedágio</td><td>${fmtBRL(pedagio)}</td></tr>`,
     `<tr><td>ICMS ${fmtNum(aliquota, 2)}% (por dentro)</td><td>${fmtBRL(icms)}</td></tr>`,
-    `<tr class="total"><td>Frete Total</td><td>${fmtBRL(total)}</td></tr>`,
     ...(rt
       ? [
           `<tr><td>CBS ${rtPct(rt.cbs)} (por fora)</td><td>${fmtBRL(porFora.cbs)}</td></tr>`,
           `<tr><td>IBS ${rtPct(rt.ibs)} (por fora)</td><td>${fmtBRL(porFora.ibs)}</td></tr>`,
-          `<tr class="total"><td>Faturamento Total (com CBS/IBS)</td><td>${fmtBRL(porFora.total)}</td></tr>`,
         ]
       : []),
+    `<tr class="total"><td>Frete Total</td><td>${fmtBRL(porFora.total)}</td></tr>`,
   ].join("");
   if (mercadoria > 0) {
     $("cmPctBox").hidden = false;
@@ -3855,7 +3869,7 @@ const cmNomeRegime = (d) => (d && d.real ? "Lucro Real" : "Lucro Presumido");
 function abrirDreManualSalvo(c) {
   dreAtualCotacaoId = c.id;
   $("dreNumeroCotacao").textContent = `— Cotação Nº ${c.numeroFormatado} (manual)`;
-  $("dreSubtitulo").textContent = `${c.origem || "?"} → ${c.destino || "?"} · ${fmtDataHora(c.criadoEm)} · Vendedor: ${c.vendedor || "—"} · Frete Total: ${fmtBRL(c.totalEfetivo)}`;
+  $("dreSubtitulo").textContent = `${c.origem || "?"} → ${c.destino || "?"} · ${fmtDataHora(c.criadoEm)} · Vendedor: ${c.vendedor || "—"} · Frete Total: ${fmtBRL(c.reforma?.total ?? c.totalEfetivo)}`;
   $("dreSingleBox").hidden = true;
   $("dreManualLadoALado").hidden = false;
   $("btnExportarDreExcel").hidden = true;
@@ -4115,7 +4129,7 @@ $("cmBtnImprimir").addEventListener("click", () => {
 
 function linhasDetalheReforma(rt) {
   if (!rt) return [];
-  return [linhaCampo(`CBS (${rtPct(rt.cbs)}) por fora`, fmtBRL(rt.valorCbs)), linhaCampo(`IBS (${rtPct(rt.ibs)}) por fora`, fmtBRL(rt.valorIbs)), linhaCampo("Faturamento Total (com CBS/IBS)", fmtBRL(rt.total))];
+  return [linhaCampo(`CBS (${rtPct(rt.cbs)}) por fora`, fmtBRL(rt.valorCbs)), linhaCampo(`IBS (${rtPct(rt.ibs)}) por fora`, fmtBRL(rt.valorIbs)), linhaCampo("Frete Total (com CBS/IBS)", fmtBRL(rt.total))];
 }
 
 function abrirDetalheCotacaoManual(c) {
@@ -4124,7 +4138,8 @@ function abrirDetalheCotacaoManual(c) {
     if (!d) return [];
     return [
       linhaSecao(rotulo),
-      linhaCampo("Frete Total", fmtBRL(d.freteTotal)),
+      linhaCampo("Frete Total", fmtBRL(d.faturamento ?? d.freteTotal)),
+      ...(d.cbsIbs ? [linhaCampo("CBS/IBS débito", fmtBRL(-d.cbsIbs.debito)), linhaCampo("CBS/IBS crédito", fmtBRL(d.cbsIbs.credito))] : []),
       linhaCampo("Custo da Contratação", fmtBRL(d.custoContratacao)),
       linhaCampo("Comissão", fmtBRL(d.comissao)),
       ...(d.real ? [linhaCampo("IRPJ e CSLL", fmtBRL(d.real.irpj))] : []),
@@ -4147,7 +4162,7 @@ function abrirDetalheCotacaoManual(c) {
     linhaCampo("Seguro", fmtBRL(c.advalorem)),
     linhaCampo("Pedágio", fmtBRL(c.pedagio)),
     linhaCampo(`ICMS (${fmtNum(c.aliquotaIcms, 2)}%)`, fmtBRL(c.icmsEfetivo)),
-    linhaCampo("Frete Total", fmtBRL(c.totalEfetivo)),
+    linhaCampo(c.reforma ? "Frete com ICMS" : "Frete Total", fmtBRL(c.totalEfetivo)),
     ...linhasDetalheReforma(c.reforma),
     ...dreLinhas(`DRE — ${cmNomeRegime(dre.L && dre.L.dre)}`, dre.L),
     ...dreLinhas("DRE — Simples Nacional", dre.S),

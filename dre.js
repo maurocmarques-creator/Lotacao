@@ -40,7 +40,6 @@ function dreLinhasOperacional(d, opcoes = {}) {
   const frete = d.freteTotal || 0; // frete com ICMS
   const fat = d.faturamento ?? frete; // inclui CBS/IBS quando somados ao preço
   const somado = d.somado || null;
-  const cbsIbs = somado ? somado.cbs + somado.ibs : 0;
   const brl = fmtBRL;
   const perc = (v, base = fat) => (base ? `${fmtNum((v / base) * 100, 2)}%` : "—");
   const real = d.real || null;
@@ -55,9 +54,31 @@ function dreLinhasOperacional(d, opcoes = {}) {
   }
 
   const linhas = [];
+  const ci = d.cbsIbs || null;
+  const debito = ci ? ci.debito : 0;
+  const credito = ci ? ci.credito : 0;
+  const grupo = (nome) => `<tr class="dre-grupo"><td colspan="3">${nome}</td></tr>`;
+  const custos = d.custoContratacao + d.pedagio + d.servicoAdicional + d.custoSeguro + d.comissao + d.custoFixo;
+  const impostos = d.icms + d.impostosFederais + debito - credito;
+
   linhas.push(linha("Faturamento Total", fat, dreAnaliticoFaturamento(d.composicao, frete, somado), { classe: "dre-forte" }));
-  linhas.push(linha("(−) Custo fixo", -d.custoFixo, `Frete com ICMS ${brl(frete)} × ${perc(d.custoFixo, frete)} = <b>${brl(d.custoFixo)}</b>`));
+
+  linhas.push(grupo("Impostos"));
   linhas.push(linha("(−) ICMS", -d.icms, `ICMS por dentro do frete ${brl(frete)} (${perc(d.icms, frete)}) = <b>${brl(d.icms)}</b>`));
+  if (ci) {
+    linhas.push(linha("(−) IBS/CBS débito (sobre o faturamento)", -debito,
+      `(Frete com ICMS ${brl(frete)} − ICMS ${brl(d.icms)}) = ${brl(ci.base)}; × ${rtPct(ci.aliquota)} = <b>${brl(debito)}</b>`));
+    linhas.push(linha("(+) IBS/CBS crédito (contratação + seguro)", credito,
+      `Custo da contratação ${brl(d.custoContratacao)} × ${rtPct(ci.aliquota)} = ${brl(ci.creditoContratacao)}<br>
+       Custo do seguro ${brl(d.custoSeguro)} × ${rtPct(ci.aliquota)} = ${brl(ci.creditoSeguro)}<br>
+       Total do crédito = <b>${brl(credito)}</b>`));
+  }
+  if (!real) {
+    linhas.push(linha(`(−) ${rotuloImposto}`, -d.impostosFederais,
+      `Frete com ICMS ${brl(frete)} × ${perc(d.impostosFederais, frete)}${somado ? " (sem PIS/COFINS)" : ""} = <b>${brl(d.impostosFederais)}</b>`));
+  }
+
+  linhas.push(grupo("Custos"));
   linhas.push(linha("(−) Custo da contratação", -d.custoContratacao,
     `Custo da operação ${brl(d.custoContratacao + d.pedagio + d.servicoAdicional)} − pedágio ${brl(d.pedagio)} − custo extra ${brl(d.servicoAdicional)} = <b>${brl(d.custoContratacao)}</b>`));
   linhas.push(linha("(−) Pedágio", -d.pedagio, `Valor do pedágio informado = <b>${brl(d.pedagio)}</b>`));
@@ -67,24 +88,13 @@ function dreLinhasOperacional(d, opcoes = {}) {
     `Valor da mercadoria ${brl(d.custoSeguro / 0.0004)} × 0,04% = <b>${brl(d.custoSeguro)}</b>`));
   linhas.push(linha("(−) Comissão", -d.comissao,
     d.comissao ? `(Frete com ICMS ${brl(frete)} − ICMS ${brl(d.icms)}) × ${perc(d.comissao, frete - d.icms)} = <b>${brl(d.comissao)}</b>` : "Sem comissão nesta conta."));
+  linhas.push(linha("(−) Custo fixo", -d.custoFixo, `Frete com ICMS ${brl(frete)} × ${perc(d.custoFixo, frete)} = <b>${brl(d.custoFixo)}</b>`));
 
-  const deducoes = d.custoFixo + d.icms + d.custoContratacao + d.pedagio + d.servicoAdicional + d.custoSeguro + d.comissao;
+  const contaResultado = `Faturamento ${brl(fat)} − impostos ${brl(impostos)} − custos ${brl(custos)} = <b>${brl(d.resultado)}</b>`;
   if (!real) {
-    linhas.push(linha(`(−) ${rotuloImposto}`, -d.impostosFederais,
-      `Frete com ICMS ${brl(frete)} × ${perc(d.impostosFederais, frete)}${somado ? " (sem PIS/COFINS)" : ""} = <b>${brl(d.impostosFederais)}</b>`));
-    if (somado) linhas.push(linha("(−) CBS/IBS a recolher", -cbsIbs,
-      `CBS ${brl(somado.cbs)} + IBS ${brl(somado.ibs)} = <b>${brl(cbsIbs)}</b>`));
-    linhas.push(linha("= Resultado", d.resultado,
-      `Faturamento ${brl(fat)} − deduções ${brl(deducoes + d.impostosFederais + cbsIbs)} = <b>${brl(d.resultado)}</b>`, { classe: "dre-total", semPct: true }));
+    linhas.push(linha("= Resultado", d.resultado, contaResultado, { classe: "dre-total", semPct: true }));
   } else {
-    linhas.push(linha("CBS/IBS sobre o frete (informativo)", real.debito,
-      `(Frete com ICMS ${brl(frete)} − ICMS ${brl(d.icms)}) = ${brl(frete - d.icms)}; × ${rtPct(real.aliquota)} = <b>${brl(real.debito)}</b>`, { info: true }));
-    linhas.push(linha("Crédito CBS/IBS sobre a contratação (informativo)", real.credito,
-      `Contratação ${brl(d.custoContratacao)} × ${rtPct(real.aliquota)} = <b>${brl(real.credito)}</b>`, { info: true }));
-    linhas.push(linha("(−) CBS/IBS a pagar (débito − crédito)", -real.aPagar,
-      `Débito ${brl(real.debito)} − crédito ${brl(real.credito)} = <b>${brl(real.aPagar)}</b>`));
-    linhas.push(linha("= Receita operacional líquida", d.resultado,
-      `Faturamento ${brl(fat)} − deduções ${brl(deducoes)} − CBS/IBS a pagar ${brl(real.aPagar)} = <b>${brl(d.resultado)}</b>`, { classe: "dre-total", semPct: true }));
+    linhas.push(linha("= Receita operacional líquida", d.resultado, contaResultado, { classe: "dre-total", semPct: true }));
     linhas.push(linha(`(−) IRPJ e CSLL (${rtPct(real.pctIrpj)})`, -real.irpj,
       d.resultado > 0 ? `Receita operacional líquida ${brl(d.resultado)} × ${rtPct(real.pctIrpj)} = <b>${brl(real.irpj)}</b>` : "Resultado negativo: IRPJ e CSLL são zero."));
     linhas.push(linha("= Resultado líquido", real.liquido,

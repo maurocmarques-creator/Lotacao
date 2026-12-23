@@ -289,7 +289,9 @@ input:focus, select:focus { outline: none; border-color: var(--blue-500); box-sh
 .composicao-col.spot { background: var(--green-100); }
 .composicao-col.efetivo { background: var(--blue-900); }
 .composicao-col.efetivo h4 { color: #fff; }
-.composicao-col.efetivo table.composicao-table td { color: #dbe6f7; border-bottom-color: rgba(255, 255, 255, 0.15); }
+/* o quadro do DRE tem fundo branco: não herda a letra clara da coluna azul */
+.composicao-col.efetivo table.composicao-table:not(.dre-table) td { color: #dbe6f7; border-bottom-color: rgba(255, 255, 255, 0.15); }
+#dreProjetadoFixoBox[hidden] { display: none; }
 .composicao-col.efetivo table.composicao-table tr.total td { border-top-color: rgba(255, 255, 255, 0.35); }
 .composicao-col.efetivo tr.total td:last-child { color: #fff; }
 table.composicao-table { width: 100%; border-collapse: collapse; }

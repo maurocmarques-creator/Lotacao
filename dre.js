@@ -82,6 +82,11 @@ function dreLinhasOperacional(d, opcoes = {}) {
        Custo do seguro ${brl(d.custoSeguro)} × ${rtPct(ci.aliquota)} = ${brl(ci.creditoSeguro)}<br>
        Total do crédito = <b>${brl(credito)}</b>`));
   }
+  // subtotal: antes do imposto federal (só existe no presumido) e dos custos
+  const receitaBruta = fat - (d.icms + icmsExtra) - debito + credito;
+  linhas.push(linha("= Receita Operacional Bruta", receitaBruta,
+    `Faturamento ${brl(fat)} − ICMS ${brl(d.icms + icmsExtra)}${ci ? ` − IBS/CBS débito ${brl(debito)} + IBS/CBS crédito ${brl(credito)}` : ""} = <b>${brl(receitaBruta)}</b>`,
+    { classe: "dre-total", semPct: true }));
   if (!real) {
     linhas.push(linha(`(−) ${rotuloImposto}`, -d.impostosFederais,
       `Frete com ICMS ${brl(frete)} × ${perc(d.impostosFederais, frete)}${somado ? " (sem PIS/COFINS)" : ""} = <b>${brl(d.impostosFederais)}</b>`));
@@ -97,7 +102,7 @@ function dreLinhasOperacional(d, opcoes = {}) {
     `Valor da mercadoria ${brl(d.custoSeguro / 0.0004)} × 0,04% = <b>${brl(d.custoSeguro)}</b>`));
   linhas.push(linha("(−) Comissão", -d.comissao,
     d.comissao ? `(Frete com ICMS ${brl(frete)} − ICMS ${brl(d.icms)}) × ${perc(d.comissao, frete - d.icms)} = <b>${brl(d.comissao)}</b>` : d.comissaoZerada ? "Comissão zerada: com ela o resultado ficaria negativo." : "Sem comissão nesta conta."));
-  linhas.push(linha("(−) Custo fixo", -d.custoFixo, `Frete com ICMS ${brl(frete)} × ${perc(d.custoFixo, frete)} = <b>${brl(d.custoFixo)}</b>`));
+  linhas.push(linha("(−) Custo fixo", -d.custoFixo, `Faturamento ${brl(fat)} × ${perc(d.custoFixo)} = <b>${brl(d.custoFixo)}</b>`));
 
   const contaResultado = `Faturamento ${brl(fat)} − impostos ${brl(impostos)} − custos ${brl(custos)} = <b>${brl(d.resultado)}</b>`;
   if (!real) {

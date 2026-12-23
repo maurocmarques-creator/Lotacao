@@ -101,6 +101,8 @@ function dmCarregar(id) {
   set("dreManualPedagio", e.pedagio || 0);
   set("dreManualCustoExtra", e.custoExtra || 0);
   set("dreManualValorMercadoria", e.valorMercadoria || 0);
+  set("dreManualPctFixo", e.pctCustoFixo ?? 0);
+  $("dreManualPctFixo").dataset.manual = "1";
   rtDefinir("dreManual", c.reforma, c.regime);
   calcularDreManual();
   dmEditandoId = id;
@@ -118,6 +120,7 @@ function dmNova() {
   $("dreManualPctSeguro").value = "0.10";
   $("dreManualFretePeso").dataset.manual = "";
   $("dreManualComissao").checked = false;
+  delete $("dreManualPctFixo").dataset.manual;
   dreManualUfOrigem = "";
   dreManualUfDestino = "";
   calcularDreManual();
@@ -129,7 +132,7 @@ function dmNova() {
 function renderDreSalvo(c) {
   const e = c.entradas || {};
   const calc = (pct) => calcularDreLado(c.totalEfetivo, e.custoContratacao + e.custoExtra, c.icmsEfetivo, e.pedagio, e.valorMercadoria,
-    e.pctImpostos, pct, e.pctCustoFixo, e.custoExtra, "", rtLer("dreProjetado"), rtRegime("dreProjetado"));
+    e.pctImpostos, pct, parseFloat($("dreProjetadoPctFixo").value) || 0, e.custoExtra, "", rtLer("dreProjetado"), rtRegime("dreProjetado"));
   // cotações anteriores à flag continuam como foram salvas
   const d = e.comissaoOn === undefined ? calc(e.pctComissao) : dreComComissao(calc, e.pctComissao);
   if (e.fretePeso > 0) d.composicao = composicaoDe(c);
@@ -146,6 +149,8 @@ function abrirDreSalvo(c) {
   $("btnExportarDreExcel").hidden = true;
   $("btnEditarCotacaoManual").hidden = false;
   rtDefinir("dreProjetado", c.reforma, c.regime);
+  $("dreProjetadoPctFixo").value = c.entradas?.pctCustoFixo ?? 0;
+  $("dreProjetadoFixoBox").hidden = false;
   renderDreSalvo(c);
   ativarAba("dre");
 }

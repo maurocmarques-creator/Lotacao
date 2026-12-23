@@ -3,7 +3,7 @@
 /* Data/hora do último deploy — atualizada manualmente a cada push, para o
    cabeçalho mostrar se a versão carregada é a mais recente (ajuda a detectar
    cache antigo de CDN, por exemplo). */
-const BUILD_TIMESTAMP = "23/12/2026 17:47";
+const BUILD_TIMESTAMP = "23/12/2026 18:08";
 
 const NOMES_PADRAO_EIXOS = {
   2: "Toco",
@@ -2735,7 +2735,10 @@ function calcularDreLado(freteTotal, custoOperacao, icmsRS, pedagio, valorMercad
 
   const receitaOperacionalLiquida = rob - custoVariavel;
 
-  const custoFixo = freteTotal * (pctCustoFixo / 100);
+  // CBS e IBS somados ao preço fazem parte do Faturamento Total (base = frete com ICMS − ICMS).
+  const somado = rt ? { ...rtCalcular(freteTotal, icms, rt), aliqCbs: rt.cbs, aliqIbs: rt.ibs } : null;
+  const faturamento = somado ? somado.total : freteTotal;
+  const custoFixo = faturamento * (pctCustoFixo / 100);
   let resultado = receitaOperacionalLiquida - custoFixo;
   // CBS/IBS (nos dois regimes quando somados; no lucro real também quando não somados):
   // débito sobre o frete sem o ICMS, crédito sobre o custo de contratação e o custo do seguro.
@@ -2758,10 +2761,6 @@ function calcularDreLado(freteTotal, custoOperacao, icmsRS, pedagio, valorMercad
     real = { aliquota: cbsIbs.aliquota, debito: cbsIbs.debito, credito: cbsIbs.credito, aPagar: cbsIbs.aPagar, pctIrpj: regime.irpj, irpj, liquido: resultado - irpj };
   }
   const resultadoFinal = real ? real.liquido : resultado;
-  // CBS e IBS somados ao preço fazem parte do Faturamento Total (base = frete com ICMS − ICMS).
-  // No lucro presumido entram no faturamento e saem como imposto a recolher: o resultado não muda.
-  const somado = rt ? { ...rtCalcular(freteTotal, icms, rt), aliqCbs: rt.cbs, aliqIbs: rt.ibs } : null;
-  const faturamento = somado ? somado.total : freteTotal;
   const resultadoPct = faturamento ? (resultadoFinal / faturamento) * 100 : 0;
 
   return {
@@ -2785,7 +2784,7 @@ function preencherTabelaDre(elId, d) {
 let dreAtualCotacaoId = null;
 
 function renderDreProjetado(c) {
-  const d = calcularDreLado(c.totalEfetivo, c.custoEfetivo, c.icmsEfetivo, c.pedagio, c.valorMercadoria, c.pctImpostos, c.pctComissao, c.pctCustoFixo, c.servicoAdicionalValor, c.servicoAdicionalDescricao, rtLer("dreProjetado"), rtRegime("dreProjetado"));
+  const d = calcularDreLado(c.totalEfetivo, c.custoEfetivo, c.icmsEfetivo, c.pedagio, c.valorMercadoria, c.pctImpostos, c.pctComissao, parseFloat($("dreProjetadoPctFixo").value) || 0, c.servicoAdicionalValor, c.servicoAdicionalDescricao, rtLer("dreProjetado"), rtRegime("dreProjetado"));
   if (c.fretePesoEfetivo != null) d.composicao = composicaoDe(c);
   preencherTabelaDre("dreTabelaEfetivo", d);
 }
@@ -2794,17 +2793,20 @@ function renderDreProjetado(c) {
 function composicaoDe(c) {
   return { fretePeso: c.fretePesoEfetivo || 0, seguro: c.advalorem || 0, pedagio: c.pedagio || 0, icms: c.icmsEfetivo || 0, mercadoria: c.valorMercadoria || 0 };
 }
-rtAoMudar("dreProjetado", () => {
+function atualizarDreProjetado() {
   const c = historicoCotacoes.find((item) => item.id === dreAtualCotacaoId);
   if (!c) return;
   if (c.tipo === "manual") renderDreManualSalvo(c);
   else if (c.tipo === "dre") renderDreSalvo(c);
   else if (c.totalEfetivo != null && c.custoEfetivo != null && "mkp" in c) renderDreProjetado(c);
-});
+}
+rtAoMudar("dreProjetado", atualizarDreProjetado);
+$("dreProjetadoPctFixo").addEventListener("input", atualizarDreProjetado);
 
 function abrirDreProjetado(id) {
   const c = historicoCotacoes.find((item) => item.id === id);
   if (!c) return;
+  $("dreProjetadoFixoBox").hidden = true; // só aparece quando há DRE de uma coluna para recalcular
 
   if (c.tipo === "manual") {
     abrirDreManualSalvo(c);
@@ -2850,6 +2852,8 @@ function abrirDreProjetado(id) {
   }
 
   rtDefinir("dreProjetado", c.reforma); // começa como a cotação foi salva; dá para ligar/desligar na tela
+  $("dreProjetadoPctFixo").value = c.pctCustoFixo || 0;
+  $("dreProjetadoFixoBox").hidden = false;
   renderDreProjetado(c);
   $("dreEfetivoVazio").hidden = true;
 
@@ -3022,7 +3026,7 @@ async function exportarDreExcel() {
   linha(10, "ICMS (R$)", c.icmsEfetivo, { formato: brl });
   linha(11, "% Impostos Federais", (c.pctImpostos || 0) / 100, { formato: pct });
   linha(12, "% Comissão", (c.pctComissao || 0) / 100, { formato: pct });
-  linha(13, "% Custo Fixo", (c.pctCustoFixo || 0) / 100, { formato: pct });
+  linha(13, "% Custo Fixo (sobre o faturamento)", (parseFloat($("dreProjetadoPctFixo").value) || 0) / 100, { formato: pct });
   [6, 7, 8, 9, 10, 11, 12, 13].forEach((r) => {
     ws.getCell(`B${r}`).font = { color: { argb: "FF1D5DB1" } };
   });
@@ -3062,6 +3066,7 @@ async function exportarDreExcel() {
     linha(38, "Faturamento Total (com CBS/IBS)", { formula: rt.naBase ? "B16+B36+B37+B52" : "B16+B36+B37" }, { negrito: true, formato: brl });
     if (rt.naBase) linha(52, "ICMS sobre CBS/IBS (na base do ICMS; recebido e recolhido)", { formula: "ROUND((B36+B37)*B10/(B16-B10),2)" }, { formato: brl });
     ws.getCell("B17").value = { formula: "-B16*MAX(B11-B34,0)" };
+    ws.getCell("B27").value = { formula: "-B38*B13" }; // custo fixo sobre o faturamento com CBS/IBS
 
   }
 
@@ -3642,6 +3647,9 @@ function dmPreencherFretePeso() {
 function calcularDreManual() {
   dmUltimo = null;
   dmPreencherFretePeso();
+  const campoFixo = $("dreManualPctFixo");
+  if (!campoFixo.dataset.manual) campoFixo.value = Number(mkpAtivoManual().pctCustoFixo) || 0;
+  const pctFixo = parseFloat(campoFixo.value) || 0;
   // Frete Total é sempre resultado: Frete Peso + Seguro (% da mercadoria) + Pedágio, ICMS por dentro.
   const fretePeso = parseFloat($("dreManualFretePeso").value) || 0;
   const seguroFrete = rtCentavos((parseFloat($("dreManualValorMercadoria").value) || 0) * ((parseFloat($("dreManualPctSeguro").value) || 0) / 100));
@@ -3702,7 +3710,7 @@ function calcularDreManual() {
     valorMercadoria,
     ativo.pctImpostos,
     pct,
-    ativo.pctCustoFixo,
+    pctFixo,
     custoExtra,
     "",
     rtLer("dreManual"),
@@ -3717,7 +3725,7 @@ function calcularDreManual() {
     entradas: {
       freteTotal, fretePeso: montagem ? montagem.fretePeso : 0, pctSeguro: parseFloat($("dreManualPctSeguro").value) || 0,
       custoContratacao, pedagio, custoExtra, valorMercadoria, mkp: $("mkpSelecionadoManual").value,
-      pctImpostos: ativo.pctImpostos, pctComissao, comissaoOn, pctCustoFixo: ativo.pctCustoFixo,
+      pctImpostos: ativo.pctImpostos, pctComissao, comissaoOn, pctCustoFixo: pctFixo,
       fretePesoManual: $("dreManualFretePeso").dataset.manual === "1",
     },
   };
@@ -3753,7 +3761,15 @@ document.querySelector('.tab-btn[data-tab="dreManual"]')?.addEventListener("clic
   "dreManualValorMercadoria",
 ].forEach((id) => $(id).addEventListener("input", calcularDreManual));
 rtAoMudar("dreManual", calcularDreManual);
-$("mkpSelecionadoManual").addEventListener("change", calcularDreManual);
+// trocar de MKP volta o Custo Fixo para o % dele
+$("mkpSelecionadoManual").addEventListener("change", () => {
+  delete $("dreManualPctFixo").dataset.manual;
+  calcularDreManual();
+});
+$("dreManualPctFixo").addEventListener("input", (e) => {
+  e.target.dataset.manual = "1";
+  calcularDreManual();
+});
 
 /* ============================================================
    Cotação Manual + DRE Manual comparativo (Lucro Presumido x Simples Nacional)

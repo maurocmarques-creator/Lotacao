@@ -14,16 +14,35 @@ const rtCampo = (nome, k) => rtBox(nome).querySelector(`[data-rt-k="${k}"]`);
 
 function rtMontar() {
   document.querySelectorAll(".rt-box").forEach((box) => {
+    const comRegime = box.hasAttribute("data-regime");
     box.innerHTML = `
+      ${comRegime ? `<label class="rt-regime">Regime do DRE
+        <select data-rt-k="regime"><option value="presumido">Lucro presumido</option><option value="real">Lucro real</option></select></label>` : ""}
       <label class="rt-check"><input type="checkbox" data-rt-k="ativo"> Calcular com CBS e IBS (por fora)</label>
       <div class="rt-campos" hidden>
         <label>CBS (%)<input type="number" min="0" step="0.01" data-rt-k="cbs" value="${RT_PADRAO.cbs}"></label>
         <label>IBS (%)<input type="number" min="0" step="0.01" data-rt-k="ibs" value="${RT_PADRAO.ibs}"></label>
-        <label title="PIS e COFINS são substituídos pela CBS">PIS/COFINS a descontar dos federais (%)<input type="number" min="0" step="0.01" data-rt-k="desconto" value="${RT_PADRAO.desconto}"></label>
+        <label class="rt-so-presumido" title="PIS e COFINS são substituídos pela CBS">PIS/COFINS a descontar dos federais (%)<input type="number" min="0" step="0.01" data-rt-k="desconto" value="${RT_PADRAO.desconto}"></label>
+        ${comRegime ? `<label class="rt-so-real">IRPJ + CSLL (%)<input type="number" min="0" step="0.01" data-rt-k="irpj" value="34"></label>` : ""}
         <small>Base = frete sem o ICMS. No Simples Nacional a CBS/IBS fica dentro da guia do Simples.</small>
       </div>`;
-    box.addEventListener("change", () => (box.querySelector(".rt-campos").hidden = !box.querySelector('[data-rt-k="ativo"]').checked));
+    box.addEventListener("change", () => rtAtualizarVisao(box));
+    rtAtualizarVisao(box);
   });
+}
+
+/** Mostra as alíquotas quando o seletor está ligado ou o regime é Lucro real. */
+function rtAtualizarVisao(box) {
+  const real = box.querySelector('[data-rt-k="regime"]')?.value === "real";
+  box.querySelector(".rt-campos").hidden = !(real || box.querySelector('[data-rt-k="ativo"]').checked);
+  box.querySelectorAll(".rt-so-real").forEach((el) => (el.hidden = !real));
+  box.querySelectorAll(".rt-so-presumido").forEach((el) => (el.hidden = real));
+}
+
+/** Regime do DRE: {real, cbs, ibs, irpj}. Lucro real usa CBS/IBS mesmo com o "por fora" desligado. */
+function rtRegime(nome) {
+  if (!rtBox(nome) || !rtBox(nome).hasAttribute("data-regime")) return { real: false };
+  return { real: rtCampo(nome, "regime").value === "real", cbs: rtNum(rtCampo(nome, "cbs").value), ibs: rtNum(rtCampo(nome, "ibs").value), irpj: rtNum(rtCampo(nome, "irpj").value) };
 }
 
 /** null quando o seletor está desligado; senão {cbs, ibs, desconto} em %. */
@@ -33,11 +52,16 @@ function rtLer(nome) {
 }
 
 /** Deixa o seletor como foi salvo (rt = objeto salvo ou null/undefined = desligado). */
-function rtDefinir(nome, rt) {
+function rtDefinir(nome, rt, regime) {
   if (!rtBox(nome)) return;
+  const real = regime && regime.real ? regime : null;
   rtCampo(nome, "ativo").checked = !!rt;
-  ["cbs", "ibs", "desconto"].forEach((k) => (rtCampo(nome, k).value = rt && rt[k] !== undefined ? rt[k] : RT_PADRAO[k]));
-  rtBox(nome).querySelector(".rt-campos").hidden = !rt;
+  ["cbs", "ibs", "desconto"].forEach((k) => (rtCampo(nome, k).value = rt?.[k] ?? real?.[k] ?? RT_PADRAO[k]));
+  if (rtBox(nome).hasAttribute("data-regime")) {
+    rtCampo(nome, "regime").value = real ? "real" : "presumido";
+    rtCampo(nome, "irpj").value = real?.irpj ?? 34;
+  }
+  rtAtualizarVisao(rtBox(nome));
 }
 
 /** CBS e IBS por fora de um frete (com ICMS por dentro). Sem rt, o total é o próprio frete. */

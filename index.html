@@ -4,9 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Calculadora de Frete</title>
-<link rel="stylesheet" href="style.css?v=202612231526">
-<link rel="stylesheet" href="custo.css?v=202612231526">
-<link rel="stylesheet" href="carga.css?v=202612231526">
+<link rel="stylesheet" href="style.css?v=202612231607">
+<link rel="stylesheet" href="custo.css?v=202612231607">
+<link rel="stylesheet" href="carga.css?v=202612231607">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -334,7 +334,7 @@
       </label>
 
       <small class="hint" id="dreManualIcmsInfo"></small>
-      <div class="rt-box" data-rt="dreManual"></div>
+      <div class="rt-box" data-rt="dreManual" data-regime></div>
     </div>
 
     <div class="card">
@@ -395,7 +395,7 @@
         </label>
       </div>
 
-      <div class="rt-box" data-rt="cotacaoManual"></div>
+      <div class="rt-box" data-rt="cotacaoManual" data-regime></div>
       <small class="hint" id="cmIcmsInfo"></small>
       <p class="sem-spot" id="cmQuoteVazio">Preencha Origem, Destino e o Frete Peso para calcular o Frete Total.</p>
       <table class="composicao-table dre-table" id="cmQuoteTabela"></table>
@@ -406,7 +406,7 @@
     </div>
 
     <div class="card">
-      <h2>DRE Manual &mdash; Lucro Presumido x Simples Nacional</h2>
+      <h2>DRE Manual &mdash; Lucro Presumido / Real x Simples Nacional</h2>
       <p class="hint">
         Os campos vêm preenchidos pela cotação acima, mas todos podem ser alterados. O lado do
         Simples Nacional copia o que você digita no Lucro Presumido, até você alterar um campo
@@ -1111,7 +1111,7 @@
     <div class="card">
       <h2>DRE Projetado <span id="dreNumeroCotacao"></span></h2>
       <p class="hint" id="dreSubtitulo"></p>
-      <div class="rt-box" data-rt="dreProjetado"></div>
+      <div class="rt-box" data-rt="dreProjetado" data-regime></div>
       <div class="composicao-col efetivo dre-single" id="dreSingleBox">
         <h4>Baseado no Custo Efetivo</h4>
         <p class="sem-spot" id="dreEfetivoVazio" hidden></p>
@@ -1158,11 +1158,12 @@
   <p>Dados compartilhados entre todos os acessos &middot; distância via OpenStreetMap/OSRM, OpenRouteService ou QualP</p>
 </footer>
 
-<script src="reforma.js?v=202612231526"></script>
-<script src="app.js?v=202612231526"></script>
+<script src="reforma.js?v=202612231607"></script>
+<script src="dre.js?v=202612231607"></script>
+<script src="app.js?v=202612231607"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-<script src="custo.js?v=202612231526"></script>
-<script src="carga.js?v=202612231526"></script>
+<script src="custo.js?v=202612231607"></script>
+<script src="carga.js?v=202612231607"></script>
 </body>
 </html>

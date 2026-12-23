@@ -1,0 +1,82 @@
+/* Editor da proposta (tela) */
+#ppOverlay { position: fixed; inset: 0; background: rgba(11, 37, 69, .6); z-index: 2000; display: flex; padding: 16px; }
+#ppOverlay[hidden] { display: none; }
+.pp-janela { background: #fff; border-radius: 12px; width: 100%; max-width: 1280px; margin: auto; height: 100%; display: flex; flex-direction: column; overflow: hidden; }
+.pp-barra { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 12px 18px; border-bottom: 1px solid var(--gray-200); }
+.pp-barra h2 { margin: 0; flex: 1 1 auto; font-size: 16px; color: var(--blue-900); }
+.pp-conteudo { flex: 1; min-height: 0; display: grid; grid-template-columns: 340px minmax(0, 1fr); }
+#ppForm { overflow-y: auto; padding: 14px 18px; border-right: 1px solid var(--gray-200); display: flex; flex-direction: column; gap: 8px; }
+#ppForm label { margin: 0; font-size: 12.5px; }
+#ppForm input, #ppForm textarea { width: 100%; min-width: 0; }
+#ppForm textarea { min-height: 90px; font: inherit; font-size: 13px; padding: 8px 10px; border: 1px solid var(--gray-200); border-radius: 8px; resize: vertical; }
+.pp-rolagem { overflow: auto; background: #e9eef4; padding: 18px; }
+#ppPrevia { zoom: .72; width: 210mm; margin: 0 auto; }
+#ppPrevia .pp-pagina { height: 296mm; box-shadow: 0 6px 24px rgba(0, 0, 0, .18); margin-bottom: 24px; }
+@media (max-width: 900px) {
+  .pp-conteudo { grid-template-columns: minmax(0, 1fr); overflow-y: auto; }
+  #ppForm { border-right: 0; overflow: visible; }
+  #ppPrevia { zoom: .42; }
+}
+
+/* A proposta (prévia e impressão) */
+.pp-pagina, .pp-pagina * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.pp-pagina { --n: #1F3864; --l: #ED7D31; --c: #F4F6F9; --m: #5F6B7A; width: 100%; background: #fff; display: flex; flex-direction: column; overflow: hidden; font-family: Arial, Helvetica, sans-serif; color: #202020; text-align: left; line-height: 1.4; }
+.pp-pagina h3 { margin: 5.5mm 0 3mm; font-size: 11.5pt; color: var(--n); text-transform: uppercase; letter-spacing: .06em; border-bottom: .5mm solid var(--l); padding-bottom: 1.2mm; }
+.pp-pagina p { margin: 0; }
+.pp-capa { background: linear-gradient(118deg, var(--n) 0 57%, var(--l) 57% 59%, #2B4A80 59%); color: #fff; display: flex; justify-content: space-between; align-items: center; padding: 11mm 13mm; min-height: 46mm; }
+.pp-marca b, .pp-faixa b { font-size: 30pt; letter-spacing: .5px; line-height: 1; }
+.pp-marca b span, .pp-faixa b span { color: var(--l); }
+.pp-marca small { display: block; margin-top: 2mm; font-size: 8.5pt; letter-spacing: .34em; color: #C9D6EC; }
+.pp-titulo { text-align: right; }
+.pp-titulo small { display: block; font-size: 9pt; letter-spacing: .22em; }
+.pp-titulo b { display: block; font-size: 24pt; margin: 1mm 0; }
+.pp-titulo span { font-size: 9pt; color: #DCE5F5; }
+.pp-corpo { flex: 1; padding: 6mm 13mm 3mm; }
+.pp-cliente { background: var(--c); border-left: 1.6mm solid var(--l); padding: 4mm 5mm; border-radius: 0 2mm 2mm 0; }
+.pp-cliente small { display: block; font-size: 8pt; color: var(--m); text-transform: uppercase; letter-spacing: .1em; }
+.pp-cliente b { display: block; font-size: 15pt; color: var(--n); }
+.pp-cliente span { display: block; font-size: 9pt; color: var(--m); margin-top: 1mm; }
+.pp-pagina .pp-intro { margin-top: 4.5mm; font-size: 10pt; text-align: justify; }
+.pp-rota { display: grid; grid-template-columns: 1fr 14mm 1fr; align-items: center; background: var(--n); color: #fff; border-radius: 2.5mm; padding: 4.5mm 6mm; }
+.pp-rota small { display: block; font-size: 8pt; color: #BFD0EA; text-transform: uppercase; letter-spacing: .1em; }
+.pp-rota b { font-size: 14pt; }
+.pp-rota i { font-style: normal; color: var(--l); font-size: 20pt; text-align: center; }
+.pp-rota div:last-child { text-align: right; }
+.pp-fichas { display: flex; gap: 3mm; margin-top: 3mm; }
+.pp-fichas > div { flex: 1; border: .3mm solid #D7DEE8; border-radius: 2mm; padding: 2.5mm 3.5mm; }
+.pp-fichas small { display: block; font-size: 7.5pt; color: var(--m); text-transform: uppercase; }
+.pp-fichas b { font-size: 10pt; color: var(--n); }
+.pp-preco { width: 100%; border-collapse: collapse; font-size: 10.5pt; }
+.pp-preco td { padding: 1.9mm 4mm; border-bottom: .25mm solid #E3E8F0; }
+.pp-preco td:last-child { text-align: right; font-weight: 700; }
+.pp-preco tr:nth-child(odd) td { background: var(--c); }
+.pp-total { display: flex; justify-content: space-between; align-items: center; background: var(--l); color: #fff; border-radius: 2.5mm; padding: 4mm 6mm; margin-top: 3mm; }
+.pp-total span { font-size: 10.5pt; font-weight: 700; letter-spacing: .08em; }
+.pp-total b { font-size: 21pt; }
+.pp-faixa { display: flex; justify-content: space-between; align-items: center; background: var(--n); color: #fff; padding: 5mm 13mm; border-bottom: 1.4mm solid var(--l); }
+.pp-faixa b { font-size: 17pt; }
+.pp-faixa > span { font-size: 9pt; color: #DCE5F5; }
+.pp-condicoes > div { display: flex; gap: 3mm; padding: 1.6mm 0; border-bottom: .25mm solid #E9EDF3; font-size: 8.8pt; }
+.pp-condicoes em { flex: 0 0 5.2mm; height: 5.2mm; border-radius: 50%; background: var(--l); color: #fff; font-style: normal; font-weight: 700; font-size: 7.5pt; display: grid; place-items: center; }
+.pp-condicoes b { display: block; color: var(--n); font-size: 9pt; }
+.pp-obs { margin-top: 3mm; background: var(--c); border-radius: 2mm; padding: 3mm 4mm; font-size: 9pt; }
+.pp-obs b { color: var(--n); }
+.pp-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 3mm; }
+.pp-cards > div { background: var(--c); border-top: .9mm solid var(--n); border-radius: 0 0 2mm 2mm; padding: 2.5mm 3.5mm; font-size: 8.5pt; }
+.pp-cards b { display: block; font-size: 10pt; color: var(--n); margin-bottom: .6mm; }
+.pp-pagina .pp-aceite-txt { font-size: 9pt; color: var(--m); }
+.pp-assinaturas { display: flex; gap: 12mm; margin-top: 13mm; text-align: center; }
+.pp-assinaturas > div { flex: 1; font-size: 8.5pt; }
+.pp-assinaturas i { display: block; border-top: .3mm solid #5F6B7A; margin-bottom: 1.5mm; }
+.pp-assinaturas b, .pp-assinaturas small { display: block; }
+.pp-assinaturas small { color: var(--m); }
+.pp-pagina .pp-lema { text-align: center; margin-top: 5mm; font-style: italic; color: var(--l); font-size: 11pt; font-weight: 700; }
+.pp-rodape { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2mm; background: var(--n); color: #DCE5F5; padding: 3.5mm 13mm; font-size: 7.5pt; border-top: 1mm solid var(--l); }
+.pp-rodape b { color: #fff; }
+
+@media print {
+  #ppOverlay { display: none !important; }
+  /* 100vh = área útil da folha, qualquer que seja a margem do navegador */
+  #cotacaoPrint .pp-pagina { height: calc(100vh - 1px); break-after: page; page-break-after: always; }
+  #cotacaoPrint .pp-pagina:last-child { break-after: auto; page-break-after: auto; }
+}

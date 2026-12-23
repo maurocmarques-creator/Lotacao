@@ -4,9 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Calculadora de Frete</title>
-<link rel="stylesheet" href="style.css?v=202612231615">
-<link rel="stylesheet" href="custo.css?v=202612231615">
-<link rel="stylesheet" href="carga.css?v=202612231615">
+<link rel="stylesheet" href="style.css?v=202612231621">
+<link rel="stylesheet" href="custo.css?v=202612231621">
+<link rel="stylesheet" href="proposta.css?v=202612231621">
+<link rel="stylesheet" href="carga.css?v=202612231621">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -281,12 +282,10 @@
     <div class="card">
       <h2>DRE Manual</h2>
       <p class="hint">
-        Digite os valores manualmente (sem calcular ANTT/KM/SPOT). Informe o Frete Peso para montar o
-        Frete Total (peso + seguro + pedágio, ICMS por dentro) ou digite direto o Frete Total,
-        e o Custo Contratação entra no lugar do Custo Efetivo automático. O resto do DRE
-        (Impostos Federais, ICMS, Comissão, Custo Fixo etc., pelos percentuais do MKP
-        escolhido) é automático, igual ao resto do app. Isso não usa nem altera nenhuma
-        cotação salva no Histórico.
+        Digite os valores manualmente (sem calcular ANTT/KM/SPOT). O Frete Total é calculado:
+        Frete Peso + Seguro (% da mercadoria) + Pedágio, com o ICMS por dentro, e vira o
+        Faturamento Total do DRE. O Custo Contratação entra no lugar do Custo Efetivo automático e
+        o restante segue os percentuais do MKP escolhido.
       </p>
 
       <div class="grid-2">
@@ -313,34 +312,32 @@
         </label>
       </div>
 
+      <h3>Cálculo do frete total</h3>
       <div class="grid-2">
         <label>Frete Peso (R$)
           <input type="number" id="dreManualFretePeso" placeholder="0,00" min="0" step="0.01" value="0">
         </label>
+        <label>Valor da Mercadoria (R$)
+          <input type="number" id="dreManualValorMercadoria" placeholder="0,00" min="0" step="0.01" value="0">
+        </label>
         <label>Seguro (% sobre o valor da mercadoria)
           <input type="number" id="dreManualPctSeguro" min="0" step="0.01" value="0.10">
         </label>
+        <label>Pedágio (R$)
+          <input type="number" id="dreManualPedagio" placeholder="0,00" min="0" step="0.01" value="0">
+        </label>
       </div>
+      <table class="composicao-table" id="dreManualFreteCalc"></table>
 
-      <label>Valor do Frete Total (R$) <span class="campo-lado-tag">com Frete Peso preenchido é calculado: peso + seguro + pedágio, ICMS por dentro</span>
-        <input type="number" id="dreManualFreteTotal" placeholder="0,00" min="0" step="0.01" value="0">
-      </label>
-
-      <div class="grid-3">
+      <h3>Custos</h3>
+      <div class="grid-2">
         <label>Custo Contratação (R$) <span class="campo-lado-tag">já com o pedágio embutido</span>
           <input type="number" id="dreManualCustoContratacao" placeholder="0,00" min="0" step="0.01" value="0">
-        </label>
-        <label>Valor Pedágio (R$)
-          <input type="number" id="dreManualPedagio" placeholder="0,00" min="0" step="0.01" value="0">
         </label>
         <label>Custo Extra (R$)
           <input type="number" id="dreManualCustoExtra" placeholder="0,00" min="0" step="0.01" value="0">
         </label>
       </div>
-
-      <label>Valor da Mercadoria (R$)
-        <input type="number" id="dreManualValorMercadoria" placeholder="0,00" min="0" step="0.01" value="0">
-      </label>
 
       <small class="hint" id="dreManualIcmsInfo"></small>
       <div class="rt-box" data-rt="dreManual" data-regime></div>
@@ -348,11 +345,26 @@
 
     <div class="card">
       <h2>Resultado &mdash; DRE Manual</h2>
-      <p class="sem-spot" id="dreManualVazio">Preencha Origem, Destino e o Custo Contratação para calcular.</p>
+      <p class="sem-spot" id="dreManualVazio">Preencha Origem, Destino e o Frete Peso para calcular.</p>
       <table class="composicao-table dre-table" id="dreManualTabela"></table>
       <div class="result-box dre-manual-pct" id="dreManualPctBox" hidden>
         <span class="result-label">% do Frete Total sobre o Valor da Mercadoria</span>
         <span class="result-value" id="dreManualPct">0,0%</span>
+      </div>
+    </div>
+
+    <div class="card" id="dmAcoes">
+      <h2>Salvar cotação e gerar proposta</h2>
+      <p class="hint">Grava este DRE e a cotação no Histórico, com o próximo número da sequência. A proposta comercial mostra só o preço e as condições, nunca os custos.</p>
+      <label class="campo-largo">Vendedor
+        <select id="dmVendedor"></select>
+      </label>
+      <div class="cm-botoes">
+        <button type="button" id="dmBtnSalvar" class="btn-primary">Salvar no Histórico</button>
+        <button type="button" id="dmBtnProposta" class="btn-primary" disabled>Proposta comercial</button>
+        <button type="button" id="dmBtnImprimir" class="btn-secondary" disabled>Imprimir cotação</button>
+        <button type="button" id="dmBtnNova" class="btn-secondary" hidden>Nova (limpar)</button>
+        <span class="save-msg" id="dmMsg"></span>
       </div>
     </div>
   </section>
@@ -440,6 +452,7 @@
       <div class="cm-botoes">
         <button type="button" id="cmBtnSalvar" class="btn-primary">Salvar cotação</button>
         <button type="button" id="cmBtnImprimir" class="btn-secondary" disabled>Imprimir / PDF</button>
+        <button type="button" id="cmBtnProposta" class="btn-primary" disabled>Proposta comercial</button>
         <button type="button" id="cmBtnNova" class="btn-secondary" hidden>Nova cotação (limpar)</button>
         <span class="save-msg" id="cmMsgSalvar"></span>
       </div>
@@ -1122,7 +1135,7 @@
       <p class="hint" id="dreSubtitulo"></p>
       <div class="rt-box" data-rt="dreProjetado" data-regime></div>
       <div class="composicao-col efetivo dre-single" id="dreSingleBox">
-        <h4>Baseado no Custo Efetivo</h4>
+        <h4 id="dreSingleTitulo">Baseado no Custo Efetivo</h4>
         <p class="sem-spot" id="dreEfetivoVazio" hidden></p>
         <table class="composicao-table dre-table" id="dreTabelaEfetivo"></table>
       </div>
@@ -1161,18 +1174,46 @@
   </div>
 </div>
 
+<div id="ppOverlay" hidden>
+  <div class="pp-janela">
+    <div class="pp-barra">
+      <h2 id="ppTituloModal">Proposta comercial</h2>
+      <span class="save-msg" id="ppMsg"></span>
+      <button type="button" id="ppBtnSalvar" class="btn-primary">Salvar proposta</button>
+      <button type="button" id="ppBtnImprimir" class="btn-primary">Imprimir / Salvar PDF</button>
+      <button type="button" id="ppBtnFechar" class="btn-secondary">Fechar</button>
+    </div>
+    <div class="pp-conteudo">
+      <form id="ppForm">
+          <label>Cliente / Empresa *<input type="text" id="pp_cliente" autocomplete="off"></label>
+          <label>CNPJ<input type="text" id="pp_cnpj" autocomplete="off"></label>
+          <label>Aos cuidados de<input type="text" id="pp_contato" autocomplete="off"></label>
+          <label>E-mail<input type="text" id="pp_email" autocomplete="off"></label>
+          <label>Telefone<input type="text" id="pp_telefone" autocomplete="off"></label>
+          <label>Validade (dias úteis)<input type="number" id="pp_validade" min="1" step="1"></label>
+          <label>Prazo de coleta / entrega<input type="text" id="pp_prazo" autocomplete="off"></label>
+          <label>Condição de pagamento<input type="text" id="pp_pagamento" autocomplete="off"></label>
+          <label>Texto de apresentação<textarea id="pp_apresentacao"></textarea></label>
+          <label>Observações<textarea id="pp_observacoes"></textarea></label>
+      </form>
+      <div class="pp-rolagem"><div id="ppPrevia"></div></div>
+    </div>
+  </div>
+</div>
+
 <div id="cotacaoPrint" aria-hidden="true"></div>
 
 <footer>
   <p>Dados compartilhados entre todos os acessos &middot; distância via OpenStreetMap/OSRM, OpenRouteService ou QualP</p>
 </footer>
 
-<script src="reforma.js?v=202612231615"></script>
-<script src="dre.js?v=202612231615"></script>
-<script src="app.js?v=202612231615"></script>
+<script src="reforma.js?v=202612231621"></script>
+<script src="dre.js?v=202612231621"></script>
+<script src="app.js?v=202612231621"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-<script src="custo.js?v=202612231615"></script>
-<script src="carga.js?v=202612231615"></script>
+<script src="proposta.js?v=202612231621"></script>
+<script src="custo.js?v=202612231621"></script>
+<script src="carga.js?v=202612231621"></script>
 </body>
 </html>

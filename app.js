@@ -3,7 +3,7 @@
 /* Data/hora do último deploy — atualizada manualmente a cada push, para o
    cabeçalho mostrar se a versão carregada é a mais recente (ajuda a detectar
    cache antigo de CDN, por exemplo). */
-const BUILD_TIMESTAMP = "23/12/2026 16:15";
+const BUILD_TIMESTAMP = "23/12/2026 16:21";
 
 const NOMES_PADRAO_EIXOS = {
   2: "Toco",
@@ -2398,6 +2398,7 @@ function preencherSelectVendedor() {
     $("vendedorAviso").textContent = "";
   }
   preencherSelectVendedorCm();
+  if (typeof preencherVendedorDm === "function") preencherVendedorDm();
 }
 
 $("btnAddVendedor").addEventListener("click", () => {
@@ -2433,9 +2434,9 @@ function renderHistorico() {
   lista.forEach((c) => {
     const tr = document.createElement("tr");
     tr.dataset.cotacaoId = c.id;
-    const manual = c.tipo === "manual";
+    const manual = c.tipo === "manual" || c.tipo === "dre";
     tr.innerHTML = `
-      <td>${c.numeroFormatado ? `<span class="numero-cotacao-link" data-dre-cotacao="${c.id}">${c.numeroFormatado}</span>${manual ? ' <small>(manual)</small>' : ""}${c.reforma ? ' <small title="Calculada com CBS e IBS por fora">+CBS/IBS</small>' : ""}` : "—"}</td>
+      <td>${c.numeroFormatado ? `<span class="numero-cotacao-link" data-dre-cotacao="${c.id}">${c.numeroFormatado}</span>${c.tipo === "manual" ? ' <small>(manual)</small>' : c.tipo === "dre" ? ' <small>(DRE manual)</small>' : ""}${c.reforma ? ' <small title="Calculada com CBS e IBS por fora">+CBS/IBS</small>' : ""}` : "—"}</td>
       <td>${fmtDataHora(c.criadoEm)}</td>
       <td>${c.vendedor || "—"}</td>
       <td>${c.origem || "—"}</td>
@@ -2446,7 +2447,7 @@ function renderHistorico() {
       ${manual ? `<td colspan="3">Frete Total: <b>${fmtBRL(c.totalEfetivo)}</b></td>` : `<td>${fmtBRL(c.totalAntt)}</td>
       <td>${fmtBRL(c.totalMerc)}</td>
       <td>${c.spotDisponivel ? fmtBRL(c.totalSpot) : "—"}</td>`}
-      <td><button type="button" class="btn-secondary btn-imprimir-cotacao" data-imprimir-cotacao="${c.id}" title="Imprimir cotação formal (PDF)">Imprimir</button>${manual ? ` <button type="button" class="btn-secondary btn-imprimir-cotacao" data-editar-cotacao="${c.id}" title="Voltar para a Cotação Manual para corrigir e atualizar">Editar</button>` : ""}</td>
+      <td><button type="button" class="btn-secondary btn-imprimir-cotacao" data-imprimir-cotacao="${c.id}" title="Imprimir cotação formal (PDF)">Imprimir</button> <button type="button" class="btn-secondary btn-imprimir-cotacao" data-proposta="${c.id}" title="Proposta comercial para o cliente">${c.proposta ? "Proposta ✓" : "Proposta"}</button>${manual ? ` <button type="button" class="btn-secondary btn-imprimir-cotacao" data-editar-cotacao="${c.id}" title="Voltar para a Cotação Manual para corrigir e atualizar">Editar</button>` : ""}</td>
       <td><button type="button" class="btn-remove" data-remove-cotacao="${c.id}" title="Remover">&times;</button></td>
     `;
     tbody.appendChild(tr);
@@ -2462,7 +2463,14 @@ function renderHistorico() {
   tbody.querySelectorAll("[data-editar-cotacao]").forEach((btn) => {
     btn.addEventListener("click", (e) => {
       e.stopPropagation();
-      cmCarregar(btn.dataset.editarCotacao);
+      editarCotacaoSalva(btn.dataset.editarCotacao);
+    });
+  });
+
+  tbody.querySelectorAll("[data-proposta]").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      abrirProposta(btn.dataset.proposta);
     });
   });
 
@@ -2507,6 +2515,10 @@ function abrirDetalheCotacao(id) {
   if (!c) return;
   if (c.tipo === "manual") {
     abrirDetalheCotacaoManual(c);
+    return;
+  }
+  if (c.tipo === "dre") {
+    abrirDetalheDreSalvo(c);
     return;
   }
 
@@ -2766,6 +2778,7 @@ rtAoMudar("dreProjetado", () => {
   const c = historicoCotacoes.find((item) => item.id === dreAtualCotacaoId);
   if (!c) return;
   if (c.tipo === "manual") renderDreManualSalvo(c);
+  else if (c.tipo === "dre") renderDreSalvo(c);
   else if (c.totalEfetivo != null && c.custoEfetivo != null && "mkp" in c) renderDreProjetado(c);
 });
 
@@ -2775,6 +2788,11 @@ function abrirDreProjetado(id) {
 
   if (c.tipo === "manual") {
     abrirDreManualSalvo(c);
+    return;
+  }
+  $("dreSingleTitulo").textContent = "Baseado no Custo Efetivo";
+  if (c.tipo === "dre") {
+    abrirDreSalvo(c);
     return;
   }
   // volta ao layout de uma coluna (a cotação manual usa as duas colunas)
@@ -2819,7 +2837,13 @@ function abrirDreProjetado(id) {
 }
 
 $("btnVoltarHistorico").addEventListener("click", () => ativarAba("historico"));
-$("btnEditarCotacaoManual").addEventListener("click", () => cmCarregar(dreAtualCotacaoId));
+function editarCotacaoSalva(id) {
+  const c = historicoCotacoes.find((item) => item.id === id);
+  if (!c) return;
+  if (c.tipo === "dre") dmCarregar(id);
+  else cmCarregar(id);
+}
+$("btnEditarCotacaoManual").addEventListener("click", () => editarCotacaoSalva(dreAtualCotacaoId));
 
 /* ============================================================
    Cotação formal (impressão / PDF) — usa o Total "Efetivo", o mesmo do DRE Projetado
@@ -3554,38 +3578,38 @@ configurarAutocompleteCidadeElementos($("dreManualDestino"), $("listDreManualDes
  * do DRE; o ICMS em cima dele é calculado "por dentro" (icms = frete × alíquota/100) pela
  * mesma alíquota cadastrada na aba ICMS pra essa Origem/Destino. O resto do DRE (Impostos
  * Federais, Comissão, Custo Fixo) usa os percentuais do MKP escolhido, igual ao resto do app. */
+let dmUltimo = null; // último cálculo do DRE Manual (usado ao salvar no Histórico)
+
 function calcularDreManual() {
-  // Com Frete Peso preenchido, o Frete Total é montado (peso + seguro + pedágio, ICMS por dentro);
-  // sem ele, vale o Frete Total digitado.
-  const campoTotal = $("dreManualFreteTotal");
+  dmUltimo = null;
+  // Frete Total é sempre resultado: Frete Peso + Seguro (% da mercadoria) + Pedágio, ICMS por dentro.
   const fretePeso = parseFloat($("dreManualFretePeso").value) || 0;
   const seguroFrete = rtCentavos((parseFloat($("dreManualValorMercadoria").value) || 0) * ((parseFloat($("dreManualPctSeguro").value) || 0) / 100));
+  const pedagioFrete = parseFloat($("dreManualPedagio").value) || 0;
+  const icmsRota = dreManualUfOrigem && dreManualUfDestino ? obterAliquotaIcms(dreManualUfOrigem, dreManualUfDestino) : { aliquota: null };
   let montagem = null;
-  if (fretePeso > 0) {
-    const { aliquota } = dreManualUfOrigem && dreManualUfDestino ? obterAliquotaIcms(dreManualUfOrigem, dreManualUfDestino) : { aliquota: null };
-    const pedagioFrete = parseFloat($("dreManualPedagio").value) || 0;
-    if (aliquota !== null && aliquota < 100) {
-      const soma = fretePeso + seguroFrete + pedagioFrete;
-      const total = soma / (1 - aliquota / 100);
-      montagem = { fretePeso, seguro: seguroFrete, pedagio: pedagioFrete, icms: total - soma, mercadoria: parseFloat($("dreManualValorMercadoria").value) || 0 };
-      campoTotal.value = total.toFixed(2);
-    } else campoTotal.value = "0";
-    campoTotal.dataset.montado = "1";
-  } else if (campoTotal.dataset.montado === "1") {
-    campoTotal.value = "0";
-    delete campoTotal.dataset.montado;
+  if (fretePeso > 0 && icmsRota.aliquota !== null && icmsRota.aliquota < 100) {
+    const soma = fretePeso + seguroFrete + pedagioFrete;
+    const total = soma / (1 - icmsRota.aliquota / 100);
+    montagem = { fretePeso, seguro: seguroFrete, pedagio: pedagioFrete, icms: total - soma, mercadoria: parseFloat($("dreManualValorMercadoria").value) || 0 };
   }
-  campoTotal.readOnly = fretePeso > 0;
-  const freteTotal = montagem ? montagem.fretePeso + montagem.seguro + montagem.pedagio + montagem.icms : parseFloat(campoTotal.value) || 0;
+  const freteTotal = montagem ? montagem.fretePeso + montagem.seguro + montagem.pedagio + montagem.icms : 0;
+  const linhaFrete = (nome, valor, classe = "") => `<tr${classe}><td>${nome}</td><td>${montagem ? fmtBRL(valor) : "—"}</td></tr>`;
+  $("dreManualFreteCalc").innerHTML =
+    linhaFrete("Frete Peso", fretePeso) +
+    linhaFrete("Seguro", seguroFrete) +
+    linhaFrete("Pedágio", pedagioFrete) +
+    linhaFrete(`ICMS por dentro${montagem ? ` (${fmtNum(icmsRota.aliquota, 2)}%)` : ""}`, montagem && montagem.icms) +
+    linhaFrete("Frete Total = Faturamento Total", freteTotal, ' class="linha-total"');
   const custoContratacao = parseFloat($("dreManualCustoContratacao").value) || 0;
   const pedagio = parseFloat($("dreManualPedagio").value) || 0;
   const custoExtra = parseFloat($("dreManualCustoExtra").value) || 0;
   const valorMercadoria = parseFloat($("dreManualValorMercadoria").value) || 0;
 
-  if (!dreManualUfOrigem || !dreManualUfDestino || !freteTotal) {
+  if (!dreManualUfOrigem || !dreManualUfDestino || !fretePeso) {
     $("dreManualTabela").innerHTML = "";
     $("dreManualVazio").hidden = false;
-    $("dreManualVazio").textContent = "Preencha Origem, Destino e o Frete Peso (ou o Valor do Frete) para calcular.";
+    $("dreManualVazio").textContent = "Preencha Origem, Destino e o Frete Peso para calcular.";
     $("dreManualPctBox").hidden = true;
     $("dreManualIcmsInfo").textContent = "";
     return;
@@ -3630,6 +3654,15 @@ function calcularDreManual() {
   );
   dManual.composicao = montagem;
   preencherTabelaDre("dreManualTabela", dManual);
+  dmUltimo = {
+    freteTotal, icms, aliquota, montagem, valorMercadoria,
+    rt: rtLer("dreManual"), regime: rtRegime("dreManual"),
+    entradas: {
+      freteTotal, fretePeso: montagem ? montagem.fretePeso : 0, pctSeguro: parseFloat($("dreManualPctSeguro").value) || 0,
+      custoContratacao, pedagio, custoExtra, valorMercadoria, mkp: $("mkpSelecionadoManual").value,
+      pctImpostos: ativo.pctImpostos, pctComissao: ativo.pctComissao, pctCustoFixo: ativo.pctCustoFixo,
+    },
+  };
 
   if (valorMercadoria > 0) {
     $("dreManualPctBox").hidden = false;
@@ -3640,7 +3673,6 @@ function calcularDreManual() {
 }
 
 [
-  "dreManualFreteTotal",
   "dreManualFretePeso",
   "dreManualPctSeguro",
   "dreManualCustoContratacao",
@@ -3870,6 +3902,7 @@ function cmMarcarAlterado() {
   cmSalvoId = null;
   $("cmBtnSalvar").disabled = false;
   $("cmBtnImprimir").disabled = true;
+  $("cmBtnProposta").disabled = true;
 }
 
 function cmRecalcular() {
@@ -3964,6 +3997,7 @@ async function cmSalvar() {
     numeroFormatado: `${numero}/${ano}`,
     criadoEm: editando ? editando.criadoEm : agora.toISOString(),
     ...(editando ? { atualizadoEm: agora.toISOString() } : {}),
+    ...(editando && editando.proposta ? { proposta: editando.proposta } : {}),
     vendedor: $("cmVendedor").value || "",
     tipo: "manual",
     origem: $("cmOrigem").value.trim(),
@@ -3997,6 +4031,7 @@ async function cmSalvar() {
   cmEditandoId = registro.id; // continua editando a mesma cotação se salvar de novo
   cmAtualizarBotaoSalvar();
   $("cmBtnImprimir").disabled = false;
+  $("cmBtnProposta").disabled = false;
   msg(`Cotação nº ${registro.numeroFormatado} ${editando ? "atualizada" : "salva no histórico"}.`);
   imprimirCotacao(registro.id); // abre a impressão (Salvar como PDF) já no modelo da cotação formal
 }

@@ -1,0 +1,360 @@
+"use strict";
+/* 1) Salvar o DRE Manual no Histórico (mesma numeração das cotações) e reabrir/editar.
+   2) Proposta comercial (2 páginas A4) a partir de qualquer cotação salva: preenche os dados do
+      cliente, pré-visualiza, salva junto da cotação e imprime / salva em PDF.
+   A proposta NUNCA mostra custo, DRE ou margem — só o preço e as condições.
+   Script clássico carregado depois do app.js (usa as funções e variáveis globais dele). */
+
+/* ==================== DRE Manual: salvar no Histórico ==================== */
+let dmEditandoId = null;
+let dmSalvoId = null;
+
+function dmAtualizarBotoes() {
+  const c = dmEditandoId ? historicoCotacoes.find((x) => x.id === dmEditandoId) : null;
+  $("dmBtnSalvar").textContent = c ? `Atualizar cotação nº ${c.numeroFormatado}` : "Salvar no Histórico";
+  $("dmBtnNova").hidden = !c;
+  $("dmBtnProposta").disabled = !dmSalvoId;
+  $("dmBtnImprimir").disabled = !dmSalvoId;
+}
+
+async function dmSalvar() {
+  const msg = (t) => ($("dmMsg").textContent = t);
+  const u = dmUltimo;
+  if (!u) return msg("Preencha Origem, Destino e o frete antes de salvar.");
+  $("dmBtnSalvar").disabled = true;
+  msg("Salvando...");
+  const agora = new Date();
+  const editando = dmEditandoId ? historicoCotacoes.find((c) => c.id === dmEditandoId) : null;
+  let ano = agora.getFullYear();
+  let numero;
+  if (editando) ({ numero, ano } = editando);
+  else {
+    try {
+      numero = await proximoNumeroCotacao(ano);
+    } catch (e) {
+      $("dmBtnSalvar").disabled = false;
+      return msg("Erro ao salvar: não foi possível gerar o número da cotação.");
+    }
+  }
+  const m = u.montagem;
+  const registro = {
+    id: editando ? editando.id : `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    numero,
+    ano,
+    numeroFormatado: `${numero}/${ano}`,
+    criadoEm: editando ? editando.criadoEm : agora.toISOString(),
+    ...(editando ? { atualizadoEm: agora.toISOString() } : {}),
+    ...(editando && editando.proposta ? { proposta: editando.proposta } : {}),
+    tipo: "dre",
+    vendedor: $("dmVendedor").value || "",
+    origem: $("dreManualOrigem").value.trim(),
+    destino: $("dreManualDestino").value.trim(),
+    ufOrigem: dreManualUfOrigem,
+    ufDestino: dreManualUfDestino,
+    tipoVeiculoMercado: $("tipoVeiculoManual").value || "",
+    valorMercadoria: u.valorMercadoria,
+    fretePesoEfetivo: m.fretePeso,
+    advalorem: m.seguro,
+    pedagio: m.pedagio,
+    aliquotaIcms: u.aliquota,
+    icmsEfetivo: u.icms,
+    totalEfetivo: u.freteTotal,
+    reforma: rtParaSalvar(u.rt, u.freteTotal, u.icms),
+    regime: u.regime.real ? u.regime : null,
+    entradas: u.entradas,
+  };
+  if (editando) {
+    historicoCotacoes[historicoCotacoes.indexOf(editando)] = registro;
+    renderHistorico();
+    await atualizarCotacao(registro);
+  } else {
+    historicoCotacoes.push(registro);
+    renderHistorico();
+    await inserirCotacao(registro);
+  }
+  dmEditandoId = registro.id;
+  dmSalvoId = registro.id;
+  $("dmBtnSalvar").disabled = false;
+  dmAtualizarBotoes();
+  msg(`Cotação nº ${registro.numeroFormatado} ${editando ? "atualizada" : "salva no histórico"}.`);
+}
+
+/** Devolve uma cotação do DRE Manual para a tela, para corrigir e salvar no mesmo número. */
+function dmCarregar(id) {
+  const c = historicoCotacoes.find((x) => x.id === id);
+  if (!c || c.tipo !== "dre") return;
+  const e = c.entradas || {};
+  const set = (el, v) => ($(el).value = v ?? "");
+  set("dreManualOrigem", c.origem);
+  set("dreManualDestino", c.destino);
+  dreManualUfOrigem = c.ufOrigem || "";
+  dreManualUfDestino = c.ufDestino || "";
+  if (c.tipoVeiculoMercado) set("tipoVeiculoManual", c.tipoVeiculoMercado);
+  set("mkpSelecionadoManual", e.mkp ?? "");
+  if (c.vendedor) set("dmVendedor", c.vendedor);
+  set("dreManualFretePeso", e.fretePeso || 0);
+  set("dreManualPctSeguro", e.pctSeguro ?? 0.1);
+  set("dreManualCustoContratacao", e.custoContratacao || 0);
+  set("dreManualPedagio", e.pedagio || 0);
+  set("dreManualCustoExtra", e.custoExtra || 0);
+  set("dreManualValorMercadoria", e.valorMercadoria || 0);
+  rtDefinir("dreManual", c.reforma, c.regime);
+  calcularDreManual();
+  dmEditandoId = id;
+  dmSalvoId = id;
+  dmAtualizarBotoes();
+  $("dmMsg").textContent = "";
+  ativarAba("dreManual");
+}
+
+function dmNova() {
+  dmEditandoId = null;
+  dmSalvoId = null;
+  ["dreManualOrigem", "dreManualDestino"].forEach((i) => ($(i).value = ""));
+  ["dreManualFretePeso", "dreManualCustoContratacao", "dreManualPedagio", "dreManualCustoExtra", "dreManualValorMercadoria"].forEach((i) => ($(i).value = "0"));
+  $("dreManualPctSeguro").value = "0.10";
+  dreManualUfOrigem = "";
+  dreManualUfDestino = "";
+  calcularDreManual();
+  dmAtualizarBotoes();
+  $("dmMsg").textContent = "";
+}
+
+/** DRE salvo de uma cotação do DRE Manual, aberto pelo número no Histórico. */
+function renderDreSalvo(c) {
+  const e = c.entradas || {};
+  const d = calcularDreLado(c.totalEfetivo, e.custoContratacao + e.custoExtra, c.icmsEfetivo, e.pedagio, e.valorMercadoria,
+    e.pctImpostos, e.pctComissao, e.pctCustoFixo, e.custoExtra, "", rtLer("dreProjetado"), rtRegime("dreProjetado"));
+  if (e.fretePeso > 0) d.composicao = composicaoDe(c);
+  preencherTabelaDre("dreTabelaEfetivo", d);
+}
+function abrirDreSalvo(c) {
+  dreAtualCotacaoId = c.id;
+  $("dreNumeroCotacao").textContent = `— Cotação Nº ${c.numeroFormatado} (DRE manual)`;
+  $("dreSubtitulo").textContent = `${c.origem || "?"} → ${c.destino || "?"} · ${fmtDataHora(c.criadoEm)} · Vendedor: ${c.vendedor || "—"} · Frete Total: ${fmtBRL(c.totalEfetivo)}`;
+  $("dreSingleBox").hidden = false;
+  $("dreManualLadoALado").hidden = true;
+  $("dreSingleTitulo").textContent = "DRE Manual";
+  $("dreEfetivoVazio").hidden = true;
+  $("btnExportarDreExcel").hidden = true;
+  $("btnEditarCotacaoManual").hidden = false;
+  rtDefinir("dreProjetado", c.reforma, c.regime);
+  renderDreSalvo(c);
+  ativarAba("dre");
+}
+function abrirDetalheDreSalvo(c) {
+  const linhas = [
+    linhaSecao("Cotação (DRE manual)"),
+    linhaCampo("Nº Cotação", c.numeroFormatado),
+    linhaCampo("Data/Hora", fmtDataHora(c.criadoEm)),
+    linhaCampo("Vendedor", escHtml(c.vendedor || "—")),
+    linhaCampo("Origem", escHtml(c.origem || "—")),
+    linhaCampo("Destino", escHtml(c.destino || "—")),
+    linhaCampo("Veículo", escHtml(c.tipoVeiculoMercado || "—")),
+    linhaCampo("Valor da Mercadoria", fmtBRL(c.valorMercadoria)),
+    linhaSecao("Preço"),
+    linhaCampo("Frete Peso", fmtBRL(c.fretePesoEfetivo)),
+    linhaCampo("Seguro", fmtBRL(c.advalorem)),
+    linhaCampo("Pedágio", fmtBRL(c.pedagio)),
+    linhaCampo("ICMS", fmtBRL(c.icmsEfetivo)),
+    linhaCampo("Frete Total", fmtBRL(c.totalEfetivo)),
+    ...linhasDetalheReforma(c.reforma),
+  ];
+  $("detalheCotacaoTabela").innerHTML = linhas.join("");
+  $("detalheCotacaoOverlay").hidden = false;
+}
+
+function preencherVendedorDm() {
+  const sel = $("dmVendedor");
+  const atual = sel.value;
+  const nomes = vendedoresTable.map((v) => v.nome).filter(Boolean);
+  sel.innerHTML = nomes.length ? nomes.map((n) => `<option value="${escHtml(n)}">${escHtml(n)}</option>`).join("") : `<option value="">Nenhum vendedor cadastrado</option>`;
+  if (nomes.includes(atual)) sel.value = atual;
+}
+
+$("dmBtnSalvar").addEventListener("click", dmSalvar);
+$("dmBtnNova").addEventListener("click", dmNova);
+$("dmBtnProposta").addEventListener("click", () => dmSalvoId && abrirProposta(dmSalvoId));
+$("dmBtnImprimir").addEventListener("click", () => dmSalvoId && imprimirCotacao(dmSalvoId));
+// mudou algo depois de salvar: proposta/PDF só depois de salvar de novo
+["input", "change"].forEach((ev) => $("tab-dreManual").addEventListener(ev, (e) => {
+  if (e.target.id === "dmVendedor" || e.target.closest("#dmAcoes")) return;
+  if (dmSalvoId) { dmSalvoId = null; dmAtualizarBotoes(); }
+}));
+
+/* ==================== Proposta comercial ==================== */
+let ppId = null;
+
+const PP_APRESENTACAO =
+  "Agradecemos a oportunidade de apresentar nossa proposta. A PortoEx transporta soluções desde 2007, com matriz em Itajaí/SC e filial em São Paulo/SP, e desenvolve operações personalizadas para cargas de valor, com atenção à segurança da sua mercadoria e informação clara durante todo o transporte.";
+
+const PP_CAMPOS = ["cliente", "cnpj", "contato", "email", "telefone", "validade", "prazo", "pagamento", "apresentacao", "observacoes"];
+
+function ppPadrao() {
+  return { cliente: "", cnpj: "", contato: "", email: "", telefone: "", validade: 5, prazo: "", pagamento: "", apresentacao: PP_APRESENTACAO, observacoes: "" };
+}
+function ppLer() {
+  return Object.fromEntries(PP_CAMPOS.map((k) => [k, $(`pp_${k}`).value.trim()]));
+}
+const ppTexto = (s) => escHtml(s).replace(/\n/g, "<br>");
+
+function ppHtml(c, p) {
+  const numero = escHtml(c.numeroFormatado || "—");
+  const veic = veiculosTable.find((v) => v.tipo === c.tipoVeiculoMercado);
+  const pesoMax = veic && veic.pesoMax ? `${fmtNum(veic.pesoMax, 0)} kg` : "";
+  const aliq = Number(c.aliquotaIcms || 0).toLocaleString("pt-BR", { maximumFractionDigits: 2 });
+  const rt = c.reforma;
+  const validade = Math.max(1, parseInt(p.validade, 10) || 5);
+  const linhas = [["Frete peso", c.fretePesoEfetivo]];
+  if ((c.advalorem || 0) > 0) linhas.push(["Seguro da mercadoria", c.advalorem]);
+  if ((c.pedagio || 0) > 0) linhas.push(["Pedágio", c.pedagio]);
+  linhas.push([`ICMS (${aliq}%)`, c.icmsEfetivo]);
+  if (rt) linhas.push(["Frete com ICMS", c.totalEfetivo], [`CBS (${rtPct(rt.cbs)})`, rt.valorCbs], [`IBS (${rtPct(rt.ibs)})`, rt.valorIbs]);
+  const total = rt ? rt.total : c.totalEfetivo;
+
+  const condicoes = GENERALIDADES_COTACAO.map(([n, t]) => {
+    if (n === "Validade") return [n, `Valores válidos por ${validade} dias úteis a partir da emissão e sujeitos à confirmação de disponibilidade de veículo.`];
+    if (n === "Reforma tributária" && rt) return [n, `CBS (${rtPct(rt.cbs)}) e IBS (${rtPct(rt.ibs)}) calculados por fora, sobre o frete sem o ICMS (EC 132/2023 e LC 214/2025). Alterações de alíquota serão repassadas conforme a legislação vigente.`];
+    return [n, t];
+  });
+  if (p.prazo) condicoes.unshift(["Prazo de coleta / entrega", ppTexto(p.prazo)]);
+  if (p.pagamento) condicoes.unshift(["Condição de pagamento", ppTexto(p.pagamento)]);
+
+  const rodape = (n) => `<div class="pp-rodape">
+      <div><b>Matriz Itajaí/SC</b> (47) 3348-1714</div><div><b>Filial São Paulo/SP</b> (11) 3498-0141</div>
+      <div><b>WhatsApp</b> (47) 99759-0059</div><div>portoex.com.br</div><div class="pp-pag">Proposta ${numero} · ${n}/2</div></div>`;
+
+  const dadosCliente = [p.cnpj && `CNPJ ${escHtml(p.cnpj)}`, p.contato && `A/C ${escHtml(p.contato)}`, p.email && escHtml(p.email), p.telefone && escHtml(p.telefone)].filter(Boolean).join(" · ");
+
+  return `
+  <section class="pp-pagina">
+    <header class="pp-capa">
+      <div class="pp-marca"><b>PORTO<span>EX</span></b><small>TRANSPORTANDO SOLUÇÕES</small></div>
+      <div class="pp-titulo"><small>PROPOSTA COMERCIAL</small><b>Nº ${numero}</b><span>${new Date().toLocaleDateString("pt-BR")}</span></div>
+    </header>
+    <div class="pp-corpo">
+      <div class="pp-cliente">
+        <small>Preparada para</small>
+        <b>${escHtml(p.cliente || "Cliente")}</b>
+        ${dadosCliente ? `<span>${dadosCliente}</span>` : ""}
+      </div>
+      <p class="pp-intro">${ppTexto(p.apresentacao)}</p>
+
+      <h3>Sua operação</h3>
+      <div class="pp-rota">
+        <div><small>Origem</small><b>${escHtml(localComUf(c.origem, c.ufOrigem))}</b></div>
+        <i>&#10142;</i>
+        <div><small>Destino</small><b>${escHtml(localComUf(c.destino, c.ufDestino))}</b></div>
+      </div>
+      <div class="pp-fichas">
+        <div><small>Modalidade</small><b>Carga lotação dedicada</b></div>
+        <div><small>Veículo</small><b>${escHtml(c.tipoVeiculoMercado || "A definir")}${pesoMax ? ` · até ${pesoMax}` : ""}</b></div>
+        ${c.valorMercadoria ? `<div><small>Valor da mercadoria</small><b>${fmtBRL(c.valorMercadoria)}</b></div>` : ""}
+      </div>
+
+      <h3>Investimento</h3>
+      <table class="pp-preco">
+        ${linhas.map(([n, v]) => `<tr><td>${escHtml(n)}</td><td>${fmtBRL(v)}</td></tr>`).join("")}
+      </table>
+      <div class="pp-total"><span>VALOR TOTAL DO TRANSPORTE</span><b>${fmtBRL(total)}</b></div>
+    </div>
+    ${rodape(1)}
+  </section>
+
+  <section class="pp-pagina">
+    <header class="pp-faixa"><b>PORTO<span>EX</span></b><span>Proposta Comercial Nº ${numero}</span></header>
+    <div class="pp-corpo">
+      <h3>Condições comerciais</h3>
+      <div class="pp-condicoes">
+        ${condicoes.map(([n, t], i) => `<div><em>${i + 1}</em><p><b>${escHtml(n)}</b>${t}</p></div>`).join("")}
+      </div>
+      ${p.observacoes ? `<div class="pp-obs"><b>Observações</b><p>${ppTexto(p.observacoes)}</p></div>` : ""}
+
+      <h3>Por que a PortoEx</h3>
+      <div class="pp-cards">
+        <div><b>Desde 2007</b><p>Experiência em cadeia logística e comércio exterior, a partir do complexo portuário de Itajaí.</p></div>
+        <div><b>Itajaí e São Paulo</b><p>Matriz e filial com atendimento próximo e cobertura nacional.</p></div>
+        <div><b>Sob medida</b><p>Lotação, veículo dedicado, contêiner, DTA e projetos logísticos com data e hora agendadas.</p></div>
+        <div><b>Cuidado e clareza</b><p>Sua carga tratada como extensão do seu negócio, com informação transparente.</p></div>
+      </div>
+
+      <h3>Aceite</h3>
+      <p class="pp-aceite-txt">Declaramos estar de acordo com os valores e as condições desta proposta.</p>
+      <div class="pp-assinaturas">
+        <div><i></i><b>PORTOEXPRESS LOGÍSTICA LTDA</b><small>CNPJ 22.725.000/0001-91${c.vendedor ? " · " + escHtml(c.vendedor) : ""}</small></div>
+        <div><i></i><b>${escHtml(p.cliente || "CLIENTE")}</b><small>Nome, cargo e data</small></div>
+      </div>
+      <p class="pp-lema">A nossa rota é ir além das entregas.</p>
+    </div>
+    ${rodape(2)}
+  </section>`;
+}
+
+function ppAtualizarPrevia() {
+  const c = historicoCotacoes.find((x) => x.id === ppId);
+  if (c) $("ppPrevia").innerHTML = ppHtml(c, ppLer());
+}
+
+function abrirProposta(id) {
+  const c = historicoCotacoes.find((x) => x.id === id);
+  if (!c) return;
+  if (c.totalEfetivo == null || c.icmsEfetivo == null) {
+    alert("Esta cotação não tem o valor final calculado, então não dá para gerar a proposta.");
+    return;
+  }
+  ppId = id;
+  const dados = { ...ppPadrao(), ...(c.proposta || {}) };
+  PP_CAMPOS.forEach((k) => ($(`pp_${k}`).value = dados[k] ?? ""));
+  $("ppTituloModal").textContent = `Proposta comercial — Cotação Nº ${c.numeroFormatado}`;
+  $("ppMsg").textContent = c.proposta ? "Proposta salva anteriormente." : "";
+  $("ppOverlay").hidden = false;
+  ppAtualizarPrevia();
+}
+
+async function ppSalvar() {
+  const c = historicoCotacoes.find((x) => x.id === ppId);
+  if (!c) return false;
+  const p = ppLer();
+  if (!p.cliente) {
+    $("ppMsg").textContent = "Informe o nome do cliente para salvar.";
+    $("pp_cliente").focus();
+    return false;
+  }
+  c.proposta = { ...p, salvoEm: new Date().toISOString() };
+  $("ppMsg").textContent = "Salvando...";
+  await atualizarCotacao(c);
+  renderHistorico();
+  $("ppMsg").textContent = "Proposta salva.";
+  return true;
+}
+
+function ppImprimir() {
+  const c = historicoCotacoes.find((x) => x.id === ppId);
+  if (!c) return;
+  const p = ppLer();
+  $("cotacaoPrint").innerHTML = ppHtml(c, p);
+  const tituloOriginal = document.title;
+  const estiloPagina = document.createElement("style");
+  estiloPagina.textContent = "@page { size: A4; margin: 0; }";
+  document.head.appendChild(estiloPagina);
+  document.body.classList.add("imprimindo-cotacao");
+  document.title = `Proposta-${String(c.numeroFormatado || "").replace("/", "-")}${p.cliente ? "-" + p.cliente.replace(/[\\/:*?"<>|]+/g, " ").trim() : ""}`;
+  const limpar = () => {
+    document.body.classList.remove("imprimindo-cotacao");
+    estiloPagina.remove();
+    document.title = tituloOriginal;
+    $("cotacaoPrint").innerHTML = "";
+    window.removeEventListener("afterprint", limpar);
+  };
+  window.addEventListener("afterprint", limpar);
+  window.print();
+}
+
+$("ppForm").addEventListener("input", ppAtualizarPrevia);
+$("ppForm").addEventListener("submit", (e) => e.preventDefault());
+$("ppBtnSalvar").addEventListener("click", ppSalvar);
+$("ppBtnImprimir").addEventListener("click", ppImprimir);
+$("ppBtnFechar").addEventListener("click", () => ($("ppOverlay").hidden = true));
+$("cmBtnProposta").addEventListener("click", () => cmSalvoId && abrirProposta(cmSalvoId));
+dmAtualizarBotoes();
+preencherVendedorDm();

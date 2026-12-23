@@ -18,7 +18,7 @@ function dreLinhasOperacional(d, opcoes = {}) {
   }
 
   const linhas = [];
-  // Montagem do frete: Frete peso + Seguro + Pedágio, com ICMS por dentro = Faturamento
+  // Montagem do frete: Frete peso + Seguro + Pedágio, com ICMS por dentro = Faturamento Total
   const m = d.composicao;
   if (m) {
     const soma = m.fretePeso + m.seguro + m.pedagio;
@@ -39,7 +39,7 @@ function dreLinhasOperacional(d, opcoes = {}) {
       `Base ${brl(porFora.base)} × ${rtPct(porFora.aliqIbs)} = <b>${brl(porFora.ibs)}</b>`, { info: true }));
   }
 
-  linhas.push(linha("Faturamento", fat, `Frete total (com ICMS) = <b>${brl(fat)}</b>`, { classe: "dre-forte" }));
+  linhas.push(linha("Faturamento Total", fat, `Frete total (com ICMS) = <b>${brl(fat)}</b>`, { classe: "dre-forte" }));
   if (real && real.cobrado) {
     linhas.push(linha("(+) CBS/IBS cobrado do cliente (por fora)", real.cobrado,
       `Débito de CBS/IBS somado ao preço: <b>${brl(real.cobrado)}</b>`));

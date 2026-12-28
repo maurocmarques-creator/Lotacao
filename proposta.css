@@ -46,6 +46,7 @@
 .pp-fichas > div { flex: 1; border: .3mm solid #D7DEE8; border-radius: 2mm; padding: 2.5mm 3.5mm; }
 .pp-fichas small { display: block; font-size: 7.5pt; color: var(--m); text-transform: uppercase; }
 .pp-fichas b { font-size: 10pt; color: var(--n); }
+.pp-fichas span { display: block; font-size: 8.5pt; color: var(--m); }
 .pp-preco { width: 100%; border-collapse: collapse; font-size: 10.5pt; }
 .pp-preco td { padding: 1.9mm 4mm; border-bottom: .25mm solid #E3E8F0; }
 .pp-preco td:last-child { text-align: right; font-weight: 700; }

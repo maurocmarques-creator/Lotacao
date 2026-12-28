@@ -3,7 +3,7 @@
 /* Data/hora do último deploy — atualizada manualmente a cada push, para o
    cabeçalho mostrar se a versão carregada é a mais recente (ajuda a detectar
    cache antigo de CDN, por exemplo). */
-const BUILD_TIMESTAMP = "23/12/2026 18:38";
+const BUILD_TIMESTAMP = "27/12/2026 21:19";
 
 const NOMES_PADRAO_EIXOS = {
   2: "Toco",
@@ -1557,6 +1557,8 @@ function renderTabelaVeiculos() {
       <td><input type="text" value="${row.tipo}" data-field="tipo" data-idx="${idx}"></td>
       <td><input type="number" min="0" step="0.01" value="${row.valorKm}" data-field="valorKm" data-idx="${idx}"></td>
       <td><input type="number" min="0" step="1" value="${row.pesoMax || ""}" placeholder="ex.: 27000" data-field="pesoMax" data-idx="${idx}"></td>
+      <td><input type="number" min="0" step="0.1" value="${row.cubagem || ""}" placeholder="ex.: 70" data-field="cubagem" data-idx="${idx}"></td>
+      <td><input type="number" min="0" step="1" value="${row.paletes || ""}" placeholder="ex.: 18" data-field="paletes" data-idx="${idx}"></td>
       <td><button type="button" class="btn-remove" data-remove="${idx}" title="Remover">&times;</button></td>
     `;
     tbody.appendChild(tr);
@@ -1566,7 +1568,7 @@ function renderTabelaVeiculos() {
     inp.addEventListener("input", () => {
       const idx = parseInt(inp.dataset.idx, 10);
       const field = inp.dataset.field;
-      veiculosTable[idx][field] = field === "valorKm" || field === "pesoMax" ? parseFloat(inp.value) || 0 : inp.value;
+      veiculosTable[idx][field] = field === "tipo" ? inp.value : parseFloat(inp.value) || 0;
     });
   });
   tbody.querySelectorAll("[data-remove]").forEach((btn) => {
@@ -1578,7 +1580,7 @@ function renderTabelaVeiculos() {
 }
 
 $("btnAddVeiculo").addEventListener("click", () => {
-  veiculosTable.push({ tipo: "Novo veículo", valorKm: 0, pesoMax: 0 });
+  veiculosTable.push({ tipo: "Novo veículo", valorKm: 0, pesoMax: 0, cubagem: 0, paletes: 0 });
   renderTabelaVeiculos();
 });
 

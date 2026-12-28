@@ -228,6 +228,7 @@ function ppHtml(c, p, separarAceite = false) {
   const numero = escHtml(c.numeroFormatado || "—");
   const veic = veiculosTable.find((v) => v.tipo === c.tipoVeiculoMercado);
   const pesoMax = veic && veic.pesoMax ? `${fmtNum(veic.pesoMax, 0)} kg` : "";
+  const capacidade = [veic?.cubagem && `${fmtNum(veic.cubagem, veic.cubagem % 1 ? 1 : 0)} m³`, veic?.paletes && `${fmtNum(veic.paletes, 0)} paletes`].filter(Boolean).join(" · ");
   const aliq = Number(c.aliquotaIcms || 0).toLocaleString("pt-BR", { maximumFractionDigits: 2 });
   const rt = c.reforma;
   const validade = Math.max(1, parseInt(p.validade, 10) || 5);
@@ -294,7 +295,7 @@ function ppHtml(c, p, separarAceite = false) {
       </div>
       <div class="pp-fichas">
         <div><small>Modalidade</small><b>Carga lotação dedicada</b></div>
-        <div><small>Veículo</small><b>${escHtml(c.tipoVeiculoMercado || "A definir")}${pesoMax ? ` · até ${pesoMax}` : ""}</b></div>
+        <div><small>Veículo</small><b>${escHtml(c.tipoVeiculoMercado || "A definir")}${pesoMax ? ` · até ${pesoMax}` : ""}</b>${capacidade ? `<span>Capacidade: ${capacidade}</span>` : ""}</div>
         ${c.valorMercadoria && !semValores ? `<div><small>Valor da mercadoria</small><b>${fmtBRL(c.valorMercadoria)}</b></div>` : ""}
       </div>
 

@@ -104,7 +104,7 @@ function dmCarregar(id) {
   set("dreManualValorMercadoria", e.valorMercadoria || 0);
   set("dreManualPctFixo", e.pctCustoFixo ?? 0);
   $("dreManualPctFixo").dataset.manual = "1";
-  rtDefinir("dreManual", c.reforma, c.regime, e.pctImpostos);
+  rtDefinir("dreManual", c.reforma, c.regime, impostoPresumidoSalvo(c));
   calcularDreManual();
   dmEditandoId = id;
   dmSalvoId = id;
@@ -119,7 +119,7 @@ function dmNova() {
   ["dreManualOrigem", "dreManualDestino"].forEach((i) => ($(i).value = ""));
   ["dreManualFretePeso", "dreManualCustoContratacao", "dreManualPedagio", "dreManualCustoExtra", "dreManualValorMercadoria"].forEach((i) => ($(i).value = "0"));
   $("dreManualPctSeguro").value = "0.10";
-  rtCampo("dreManual", "imposto").value = RT_IMPOSTO;
+  rtCampo("dreManual", "imposto").value = rtCampo("dreManual", "ativo").checked ? RT_IMPOSTO_CBS : RT_IMPOSTO;
   $("dreManualFretePeso").dataset.manual = "";
   $("dreManualComissao").checked = false;
   delete $("dreManualPctFixo").dataset.manual;
@@ -150,7 +150,7 @@ function abrirDreSalvo(c) {
   $("dreEfetivoVazio").hidden = true;
   $("btnExportarDreExcel").hidden = true;
   $("btnEditarCotacaoManual").hidden = false;
-  rtDefinir("dreProjetado", c.reforma, c.regime, c.entradas?.pctImpostos);
+  rtDefinir("dreProjetado", c.reforma, c.regime, impostoPresumidoSalvo(c));
   $("dreProjetadoPctFixo").value = c.entradas?.pctCustoFixo ?? 0;
   $("dreProjetadoFixoBox").hidden = false;
   renderDreSalvo(c);

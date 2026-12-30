@@ -2,10 +2,11 @@
 /* Reforma tributária: CBS e IBS calculados "por fora" (somados ao frete).
    Base = frete com ICMS por dentro MENOS o ICMS (LC 214/2025, art. 12, §2º, V — vale de 2026 a 2032).
    Alíquotas de 2027: CBS 10,4% (10,5% de referência, Res. Senado 61/2026, menos 0,1) e IBS 0,1%.
-   No lucro presumido o imposto federal é digitado (padrão 8%) e é desconsiderado quando há CBS/IBS.
+   No lucro presumido o imposto federal é digitável: 8% sem CBS/IBS e 5% com CBS/IBS.
    Cada tela tem seu seletor (<div class="rt-box">). */
 const RT_PADRAO = { cbs: 10.4, ibs: 0.1 };
-const RT_IMPOSTO = 8; // imposto federal do lucro presumido, sem CBS/IBS
+const RT_IMPOSTO = 8; // imposto federal do lucro presumido sem CBS/IBS
+const RT_IMPOSTO_CBS = 5; // e com CBS/IBS
 
 const rtNum = (v) => { const n = parseFloat(v); return isFinite(n) && n > 0 ? n : 0; };
 const rtCentavos = (v) => Math.round((v + Number.EPSILON) * 100) / 100;
@@ -27,12 +28,17 @@ function rtMontar() {
         <label>IBS (%)<input type="number" min="0" step="0.01" data-rt-k="ibs" value="${RT_PADRAO.ibs}"></label>
         <label class="rt-check" title="Marcado: frete peso + seguro + pedágio + CBS/IBS, com ICMS por dentro. Desmarcado: frete peso + seguro + pedágio, com ICMS por dentro, e CBS/IBS somados por cima."><input type="checkbox" data-rt-k="naBase"> Incluir CBS/IBS na base de cálculo do ICMS</label>
         ${comRegime ? `<label class="rt-so-real">IRPJ + CSLL (%)<input type="number" min="0" step="0.01" data-rt-k="irpj" value="34"></label>` : ""}
-        <small class="rt-so-presumido">Lucro presumido com CBS e IBS: o imposto federal não é considerado.</small>
+        <small class="rt-so-presumido">Lucro presumido: imposto federal de ${RT_IMPOSTO_CBS}% com CBS e IBS e de ${RT_IMPOSTO}% sem.</small>
         <small>Base = frete sem o ICMS. No Simples Nacional a CBS/IBS fica dentro da guia do Simples.</small>
       </div>`;
     box.addEventListener("change", (e) => {
       // Lucro real: calcula CBS/IBS, fora da base do ICMS. Lucro presumido: começa sem CBS/IBS, com o imposto digitado.
       if (e.target.dataset.rtK === "regime") box.querySelector(`[data-rt-k="${e.target.value === "real" ? "naBase" : "ativo"}"]`).checked = false;
+      // marcar ou desmarcar o CBS/IBS troca o percentual do imposto federal (dá para digitar outro depois)
+      const imposto = box.querySelector('[data-rt-k="imposto"]');
+      if (imposto && ["ativo", "regime"].includes(e.target.dataset.rtK)) {
+        imposto.value = box.querySelector('[data-rt-k="ativo"]').checked && e.target.value !== "real" ? RT_IMPOSTO_CBS : RT_IMPOSTO;
+      }
       rtAtualizarVisao(box);
     });
     rtAtualizarVisao(box);
@@ -49,10 +55,7 @@ function rtAtualizarVisao(box) {
   if (real) ativo.checked = true; // lucro real sempre tem CBS/IBS
   ativo.disabled = real;
   const imposto = box.querySelector('[data-rt-k="imposto"]');
-  if (imposto) {
-    imposto.closest("label").hidden = real;
-    imposto.disabled = ativo.checked; // com CBS/IBS o imposto é desconsiderado
-  }
+  if (imposto) imposto.closest("label").hidden = real;
 }
 
 /** Regime do DRE: {real, cbs, ibs, irpj}. Lucro real usa CBS/IBS mesmo com o "por fora" desligado. */
@@ -80,7 +83,7 @@ function rtDefinir(nome, rt, regime, imposto) {
   rtCampo(nome, "ativo").checked = !!rt;
   rtCampo(nome, "naBase").checked = !!rt?.naBase;
   const campoImposto = rtBox(nome).querySelector('[data-rt-k="imposto"]');
-  if (campoImposto) campoImposto.value = imposto ?? RT_IMPOSTO;
+  if (campoImposto) campoImposto.value = imposto ?? (rt && !real ? RT_IMPOSTO_CBS : RT_IMPOSTO);
   ["cbs", "ibs"].forEach((k) => (rtCampo(nome, k).value = rt?.[k] ?? real?.[k] ?? RT_PADRAO[k]));
   if (rtBox(nome).hasAttribute("data-regime")) {
     rtCampo(nome, "regime").value = real ? "real" : "presumido";

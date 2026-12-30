@@ -3,7 +3,7 @@
 /* Data/hora do último deploy — atualizada manualmente a cada push, para o
    cabeçalho mostrar se a versão carregada é a mais recente (ajuda a detectar
    cache antigo de CDN, por exemplo). */
-const BUILD_TIMESTAMP = "30/12/2026 02:49";
+const BUILD_TIMESTAMP = "30/12/2026 16:56";
 
 const NOMES_PADRAO_EIXOS = {
   2: "Toco",
@@ -2800,7 +2800,7 @@ function renderDreProjetado(c) {
 
 /** Montagem do frete de uma cotação salva, para mostrar acima do Faturamento. */
 function composicaoDe(c) {
-  return { fretePeso: c.fretePesoEfetivo || 0, seguro: c.advalorem || 0, pedagio: c.pedagio || 0, icms: c.icmsEfetivo || 0, mercadoria: c.valorMercadoria || 0 };
+  return { fretePeso: c.fretePesoEfetivo || 0, seguro: c.advalorem || 0, pedagio: c.pedagio || 0, icms: c.icmsEfetivo || 0, mercadoria: c.valorMercadoria || 0, tributo: tributoDe(c) };
 }
 function atualizarDreProjetado() {
   const c = historicoCotacoes.find((item) => item.id === dreAtualCotacaoId);
@@ -2900,7 +2900,11 @@ const GENERALIDADES_COTACAO = [
 ];
 
 /** Condição "Reforma tributária" dos PDFs de cotação e de proposta, quando há CBS/IBS. */
-function textoReforma(rt, documento) {
+function textoReforma(rt, documento, tributo = "ICMS") {
+  if (tributo === "ISS") {
+    return `CBS (${rtPct(rt.cbs)}) e IBS (${rtPct(rt.ibs)}) calculados por fora, sobre o frete sem o ISS (EC 132/2023 e LC 214/2025). ` +
+      `Alterações de alíquota ou de entendimento serão repassadas conforme a legislação vigente.`;
+  }
   return `CBS (${rtPct(rt.cbs)}) e IBS (${rtPct(rt.ibs)}) calculados por fora, sobre o frete sem o ICMS (EC 132/2023 e LC 214/2025). ` +
     `Nesta ${documento}, ${rt.naBase ? "o CBS/IBS foi considerado" : "o CBS/IBS não foi considerado"} na base de cálculo do ICMS; a definição dessa base aguarda o posicionamento dos Estados. ` +
     `Alterações de alíquota ou de entendimento serão repassadas conforme a legislação vigente.`;
@@ -3010,6 +3014,7 @@ function paginaDreImpressao(c, dres, numero) {
     })
     .join("")}</tr>`;
   const icms = (d) => d.icms + (d.icmsExtra || 0);
+  const tributo = tributoDe(c);
   const debito = (d) => (d.cbsIbs ? d.cbsIbs.debito : 0);
   const credito = (d) => (d.cbsIbs ? d.cbsIbs.credito : 0);
 
@@ -3024,7 +3029,7 @@ function paginaDreImpressao(c, dres, numero) {
     parcela("= Frete sem impostos", (d) => d.freteTotal - d.icms, "cp-parcial"),
     parcela(`(+) CBS (${rtPct(rtCom.cbs)})`, (d) => (d.somado ? d.somado.cbs : null)),
     parcela(`(+) IBS (${rtPct(rtCom.ibs)})`, (d) => (d.somado ? d.somado.ibs : null)),
-    parcela(`(+) ICMS por dentro (${pct(c.aliquotaIcms)})`, icms),
+    parcela(`(+) ${tributo} por dentro (${pct(c.aliquotaIcms)})`, icms),
   ].join("");
 
   const tabela = `
@@ -3036,7 +3041,7 @@ function paginaDreImpressao(c, dres, numero) {
         ${memoria}
         ${linha("= Faturamento Total", (d) => d.faturamento, "cp-forte cp-sub")}
         ${grupo("Impostos")}
-        ${linha("(−) ICMS", (d) => -icms(d))}
+        ${linha(`(−) ${tributo}`, (d) => -icms(d))}
         ${linha("(−) CBS/IBS débito", (d) => (d.cbsIbs ? -debito(d) : null))}
         ${linha("(+) CBS/IBS crédito", (d) => (d.cbsIbs ? credito(d) : null))}
         ${linha("= Receita Operacional Bruta", (d) => d.faturamento - icms(d) - debito(d) + credito(d), "cp-sub", true)}
@@ -3062,7 +3067,7 @@ function paginaDreImpressao(c, dres, numero) {
       <div class="cp-corpo">
         ${trajetoCotacao(c)}
         <div class="cp-secao">DRE POR REGIME</div>
-        <div class="cp-nota">Mercadoria ${fmtBRL(c.valorMercadoria)} · ICMS ${pct(c.aliquotaIcms)} · Custo fixo ${pct(dres.pctCustoFixo)} · Comissão ${pct(dres.pctComissao)}${temComissao ? " (* zerada onde o resultado ficaria negativo)" : ""} · o Faturamento é o preço ao cliente em cada cenário</div>
+        <div class="cp-nota">Mercadoria ${fmtBRL(c.valorMercadoria)} · ${tributo} ${pct(c.aliquotaIcms)} · Custo fixo ${pct(dres.pctCustoFixo)} · Comissão ${pct(dres.pctComissao)}${temComissao ? " (* zerada onde o resultado ficaria negativo)" : ""} · o Faturamento é o preço ao cliente em cada cenário</div>
         ${tabela}
         <div class="cp-secao">COMPARATIVO DO RESULTADO</div>
         <div class="cp-comparativo">${cenarios.map(resumo).join("")}</div>
@@ -3093,15 +3098,16 @@ function imprimirCotacao(id, comDre = false) {
   if ((c.pedagio || 0) > 0) linhas.push(["Pedágio", "Pedágio estimado do trajeto (ida)", c.pedagio]);
   const rt = c.reforma;
   const naBase = !!(rt && rt.naBase);
-  if (!naBase) linhas.push([`ICMS (${aliq}%)`, "Imposto estadual, calculado por dentro conforme legislação vigente", c.icmsEfetivo]);
+  const tributo = tributoDe(c);
+  if (!naBase) linhas.push([`${tributo} (${aliq}%)`, `Imposto ${tributo === "ISS" ? "municipal sobre serviços" : "estadual"}, calculado por dentro conforme legislação vigente`, c.icmsEfetivo]);
   if (rt) {
-    if (!naBase) linhas.push(["Frete (com ICMS)", "Subtotal do transporte", c.totalEfetivo]);
-    linhas.push([`CBS (${rtPct(rt.cbs)})`, "Contribuição sobre Bens e Serviços, por fora (base sem o ICMS)", rt.valorCbs]);
-    linhas.push([`IBS (${rtPct(rt.ibs)})`, "Imposto sobre Bens e Serviços, por fora (base sem o ICMS)", rt.valorIbs]);
+    if (!naBase) linhas.push([`Frete (com ${tributo})`, "Subtotal do transporte", c.totalEfetivo]);
+    linhas.push([`CBS (${rtPct(rt.cbs)})`, `Contribuição sobre Bens e Serviços, por fora (base sem o ${tributo})`, rt.valorCbs]);
+    linhas.push([`IBS (${rtPct(rt.ibs)})`, `Imposto sobre Bens e Serviços, por fora (base sem o ${tributo})`, rt.valorIbs]);
   }
   if (naBase) linhas.push([`ICMS (${aliq}%)`, "Imposto estadual, por dentro, com CBS e IBS na base de cálculo", c.icmsEfetivo + (rt.icmsExtra || 0)]);
   const generalidades = rt
-    ? GENERALIDADES_COTACAO.map(([n, t]) => (n === "Reforma tributária" ? [n, textoReforma(rt, "cotação")] : [n, t]))
+    ? GENERALIDADES_COTACAO.map(([n, t]) => (n === "Reforma tributária" ? [n, textoReforma(rt, "cotação", tributo)] : [n, t]))
     : GENERALIDADES_COTACAO;
 
   const numero = escHtml(c.numeroFormatado || "—");
@@ -3780,6 +3786,12 @@ configurarAutocompleteCidadeElementos($("dreManualDestino"), $("listDreManualDes
  * Federais, Comissão, Custo Fixo) usa os percentuais do MKP escolhido, igual ao resto do app. */
 let dmUltimo = null; // último cálculo do DRE Manual (usado ao salvar no Histórico)
 const DM_PCT_COMISSAO = 3;
+const DM_ALIQ_ISS = 3; // nota fiscal de serviço: ISS por dentro no lugar do ICMS
+const dmBaseIss = () => document.querySelector('input[name="dmBaseImposto"]:checked')?.value === "iss";
+/** Imposto por dentro de uma cotação salva. Nas de ISS, aliquotaIcms/icmsEfetivo guardam o ISS. */
+function tributoDe(c) {
+  return c?.impostoBase === "iss" ? "ISS" : "ICMS";
+}
 
 /** Comissão só entra se o resultado não ficar negativo com ela. calc(pct) devolve o DRE. */
 function dreComComissao(calc, pct) {
@@ -3817,12 +3829,17 @@ function calcularDreManual() {
   const fretePeso = parseFloat($("dreManualFretePeso").value) || 0;
   const seguroFrete = rtCentavos((parseFloat($("dreManualValorMercadoria").value) || 0) * ((parseFloat($("dreManualPctSeguro").value) || 0) / 100));
   const pedagioFrete = parseFloat($("dreManualPedagio").value) || 0;
-  const icmsRota = dreManualUfOrigem && dreManualUfDestino ? obterAliquotaIcms(dreManualUfOrigem, dreManualUfDestino) : { aliquota: null };
+  const iss = dmBaseIss();
+  const tributo = iss ? "ISS" : "ICMS";
+  rtTravarNaBase("dreManual", iss);
+  const icmsRota = iss
+    ? { aliquota: DM_ALIQ_ISS, fonte: "nota fiscal de serviço" }
+    : dreManualUfOrigem && dreManualUfDestino ? obterAliquotaIcms(dreManualUfOrigem, dreManualUfDestino) : { aliquota: null };
   let montagem = null;
   if (fretePeso > 0 && icmsRota.aliquota !== null && icmsRota.aliquota < 100) {
     const soma = fretePeso + seguroFrete + pedagioFrete;
     const total = soma / (1 - icmsRota.aliquota / 100);
-    montagem = { fretePeso, seguro: seguroFrete, pedagio: pedagioFrete, icms: total - soma, mercadoria: parseFloat($("dreManualValorMercadoria").value) || 0 };
+    montagem = { fretePeso, seguro: seguroFrete, pedagio: pedagioFrete, icms: total - soma, mercadoria: parseFloat($("dreManualValorMercadoria").value) || 0, tributo };
   }
   const freteTotal = montagem ? montagem.fretePeso + montagem.seguro + montagem.pedagio + montagem.icms : 0;
   $("dreManualFreteCalc").innerHTML = `<tbody><tr><td>Faturamento Total</td><td>—</td></tr></tbody>`;
@@ -3841,11 +3858,11 @@ function calcularDreManual() {
   }
 
   const ativo = mkpAtivoManual();
-  const { aliquota, fonte } = obterAliquotaIcms(dreManualUfOrigem, dreManualUfDestino);
+  const { aliquota, fonte } = icmsRota;
 
   const rotuloMkp = ativo.ehPadrao ? ativo.nome : `${ativo.nome} (percentuais)`;
   const partesInfo = [`Percentuais: ${rotuloMkp}`];
-  partesInfo.push(aliquota !== null ? `ICMS ${dreManualUfOrigem} → ${dreManualUfDestino}: ${fmtNum(aliquota, 2)}% (${fonte})` : `ICMS: ${fonte}`);
+  partesInfo.push(iss ? `ISS: ${fmtNum(aliquota, 2)}% por dentro (${fonte})` : aliquota !== null ? `ICMS ${dreManualUfOrigem} → ${dreManualUfDestino}: ${fmtNum(aliquota, 2)}% (${fonte})` : `ICMS: ${fonte}`);
   $("dreManualIcmsInfo").textContent = partesInfo.join(" · ");
 
   if (aliquota === null) {
@@ -3865,6 +3882,7 @@ function calcularDreManual() {
   const custoBase = custoContratacao + custoExtra;
   const comissaoOn = $("dreManualComissao").checked;
   const pctComissao = comissaoOn ? DM_PCT_COMISSAO : 0;
+  const rt = rtLer("dreManual");
   const dManual = dreComComissao((pct) => calcularDreLado(
     freteTotal,
     custoBase,
@@ -3876,15 +3894,16 @@ function calcularDreManual() {
     pctFixo,
     custoExtra,
     "",
-    rtLer("dreManual"),
+    rt,
     rtRegime("dreManual")
   ), pctComissao);
   dManual.composicao = montagem;
+  dManual.tributo = tributo;
   if (montagem) $("dreManualFreteCalc").innerHTML = dreLinhaFaturamento(montagem, freteTotal, dManual.somado);
   preencherTabelaDre("dreManualTabela", dManual);
   dmUltimo = {
     freteTotal, icms, aliquota, montagem, valorMercadoria,
-    rt: rtLer("dreManual"), regime: rtRegime("dreManual"),
+    rt, regime: rtRegime("dreManual"), impostoBase: iss ? "iss" : "icms",
     entradas: {
       freteTotal, fretePeso: montagem ? montagem.fretePeso : 0, pctSeguro: parseFloat($("dreManualPctSeguro").value) || 0,
       custoContratacao, pedagio, custoExtra, valorMercadoria, mkp: $("mkpSelecionadoManual").value,
@@ -3923,6 +3942,7 @@ document.querySelector('.tab-btn[data-tab="dreManual"]')?.addEventListener("clic
   "dreManualCustoExtra",
   "dreManualValorMercadoria",
 ].forEach((id) => $(id).addEventListener("input", calcularDreManual));
+document.querySelectorAll('input[name="dmBaseImposto"]').forEach((el) => el.addEventListener("change", calcularDreManual));
 rtAoMudar("dreManual", calcularDreManual);
 // trocar de MKP volta o Custo Fixo para o % dele
 $("mkpSelecionadoManual").addEventListener("change", () => {

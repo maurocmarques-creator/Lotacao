@@ -4,10 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Calculadora de Frete</title>
-<link rel="stylesheet" href="style.css?v=202612300249">
-<link rel="stylesheet" href="custo.css?v=202612300249">
-<link rel="stylesheet" href="proposta.css?v=202612300249">
-<link rel="stylesheet" href="carga.css?v=202612300249">
+<link rel="stylesheet" href="style.css?v=202612301656">
+<link rel="stylesheet" href="custo.css?v=202612301656">
+<link rel="stylesheet" href="proposta.css?v=202612301656">
+<link rel="stylesheet" href="carga.css?v=202612301656">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -284,7 +284,8 @@
       <p class="hint">
         Digite os valores manualmente (sem calcular ANTT/KM/SPOT). O Frete Total é calculado:
         Frete Peso + Seguro (% da mercadoria) + Pedágio, com o ICMS por dentro, e vira o
-        Faturamento Total do DRE. O Custo Contratação entra no lugar do Custo Efetivo automático e
+        Faturamento Total do DRE. Na Base ISS (nota fiscal de serviço), o ISS de 3% entra por dentro
+        no lugar do ICMS. O Custo Contratação entra no lugar do Custo Efetivo automático e
         o restante segue os percentuais do MKP escolhido.
       </p>
 
@@ -313,6 +314,10 @@
       </div>
 
       <h3>Cálculo do frete total</h3>
+      <div class="dm-base" role="radiogroup" aria-label="Base do imposto">
+        <label><input type="radio" name="dmBaseImposto" value="icms" checked><span>Base ICMS</span></label>
+        <label><input type="radio" name="dmBaseImposto" value="iss"><span>Base ISS (3%)</span></label>
+      </div>
       <div class="grid-2">
         <label>Frete Peso (R$)
           <input type="number" id="dreManualFretePeso" placeholder="0,00" min="0" step="0.01" value="0">
@@ -343,7 +348,7 @@
           <input type="number" id="dreManualPctFixo" min="0" max="100" step="0.01" value="5">
         </label>
       </div>
-      <label class="dm-check"><input type="checkbox" id="dreManualComissao"> Terá comissão (3% sobre o frete sem ICMS, CBS e IBS; zero se o resultado ficar negativo)</label>
+      <label class="dm-check"><input type="checkbox" id="dreManualComissao"> Terá comissão (3% sobre o frete sem ICMS/ISS, CBS e IBS; zero se o resultado ficar negativo)</label>
 
       <small class="hint" id="dreManualIcmsInfo"></small>
       <div class="rt-box" data-rt="dreManual" data-regime></div>
@@ -1222,13 +1227,13 @@
   <p>Dados compartilhados entre todos os acessos &middot; distância via OpenStreetMap/OSRM, OpenRouteService ou QualP</p>
 </footer>
 
-<script src="reforma.js?v=202612300249"></script>
-<script src="dre.js?v=202612300249"></script>
-<script src="app.js?v=202612300249"></script>
+<script src="reforma.js?v=202612301656"></script>
+<script src="dre.js?v=202612301656"></script>
+<script src="app.js?v=202612301656"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-<script src="proposta.js?v=202612300249"></script>
-<script src="custo.js?v=202612300249"></script>
-<script src="carga.js?v=202612300249"></script>
+<script src="proposta.js?v=202612301656"></script>
+<script src="custo.js?v=202612301656"></script>
+<script src="carga.js?v=202612301656"></script>
 </body>
 </html>

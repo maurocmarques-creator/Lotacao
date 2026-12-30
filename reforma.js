@@ -70,6 +70,14 @@ function rtImposto(nome) {
   return el ? rtNum(el.value) : null;
 }
 
+/** Com ISS não existe "CBS/IBS na base do ICMS": desmarca e trava a opção. */
+function rtTravarNaBase(nome, travar) {
+  if (!rtBox(nome)) return;
+  const campo = rtCampo(nome, "naBase");
+  if (travar) campo.checked = false;
+  campo.disabled = travar;
+}
+
 /** null quando o seletor está desligado; senão {cbs, ibs} em % e naBase. */
 function rtLer(nome) {
   if (!rtBox(nome) || !(rtCampo(nome, "ativo").checked || rtRegime(nome).real)) return null;
@@ -82,6 +90,7 @@ function rtDefinir(nome, rt, regime, imposto) {
   const real = regime && regime.real ? regime : null;
   rtCampo(nome, "ativo").checked = !!rt;
   rtCampo(nome, "naBase").checked = !!rt?.naBase;
+  rtCampo(nome, "naBase").disabled = false;
   const campoImposto = rtBox(nome).querySelector('[data-rt-k="imposto"]');
   if (campoImposto) campoImposto.value = imposto ?? (rt && !real ? RT_IMPOSTO_CBS : RT_IMPOSTO);
   ["cbs", "ibs"].forEach((k) => (rtCampo(nome, k).value = rt?.[k] ?? real?.[k] ?? RT_PADRAO[k]));

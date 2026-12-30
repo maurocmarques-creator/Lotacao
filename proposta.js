@@ -57,6 +57,7 @@ async function dmSalvar() {
     fretePesoEfetivo: m.fretePeso,
     advalorem: m.seguro,
     pedagio: m.pedagio,
+    impostoBase: u.impostoBase,
     aliquotaIcms: u.aliquota,
     icmsEfetivo: u.icms,
     totalEfetivo: u.freteTotal,
@@ -93,6 +94,7 @@ function dmCarregar(id) {
   if (c.tipoVeiculoMercado) set("tipoVeiculoManual", c.tipoVeiculoMercado);
   set("mkpSelecionadoManual", e.mkp ?? "");
   if (c.vendedor) set("dmVendedor", c.vendedor);
+  document.querySelector(`input[name="dmBaseImposto"][value="${c.impostoBase === "iss" ? "iss" : "icms"}"]`).checked = true;
   set("dreManualFretePeso", e.fretePeso || 0);
   // cotação salva mantém o Frete Peso gravado, a não ser que ele tenha sido automático
   $("dreManualFretePeso").dataset.manual = e.fretePesoManual === false ? "" : "1";
@@ -122,6 +124,7 @@ function dmNova() {
   rtCampo("dreManual", "imposto").value = rtCampo("dreManual", "ativo").checked ? RT_IMPOSTO_CBS : RT_IMPOSTO;
   $("dreManualFretePeso").dataset.manual = "";
   $("dreManualComissao").checked = false;
+  document.querySelector('input[name="dmBaseImposto"][value="icms"]').checked = true;
   delete $("dreManualPctFixo").dataset.manual;
   dreManualUfOrigem = "";
   dreManualUfDestino = "";
@@ -138,6 +141,7 @@ function renderDreSalvo(c) {
   // cotações anteriores à flag continuam como foram salvas
   const d = e.comissaoOn === undefined ? calc(e.pctComissao) : dreComComissao(calc, e.pctComissao);
   if (e.fretePeso > 0) d.composicao = composicaoDe(c);
+  d.tributo = tributoDe(c);
   preencherTabelaDre("dreTabelaEfetivo", d);
 }
 function abrirDreSalvo(c) {
@@ -153,6 +157,7 @@ function abrirDreSalvo(c) {
   rtDefinir("dreProjetado", c.reforma, c.regime, impostoPresumidoSalvo(c));
   $("dreProjetadoPctFixo").value = c.entradas?.pctCustoFixo ?? 0;
   $("dreProjetadoFixoBox").hidden = false;
+  rtTravarNaBase("dreProjetado", tributoDe(c) === "ISS");
   renderDreSalvo(c);
   ativarAba("dre");
 }
@@ -170,8 +175,8 @@ function abrirDetalheDreSalvo(c) {
     linhaCampo("Frete Peso", fmtBRL(c.fretePesoEfetivo)),
     linhaCampo("Seguro", fmtBRL(c.advalorem)),
     linhaCampo("Pedágio", fmtBRL(c.pedagio)),
-    linhaCampo("ICMS", fmtBRL(c.icmsEfetivo)),
-    linhaCampo(c.reforma ? "Frete com ICMS" : "Frete Total", fmtBRL(c.totalEfetivo)),
+    linhaCampo(tributoDe(c), fmtBRL(c.icmsEfetivo)),
+    linhaCampo(c.reforma ? `Frete com ${tributoDe(c)}` : "Frete Total", fmtBRL(c.totalEfetivo)),
     ...linhasDetalheReforma(c.reforma),
   ];
   $("detalheCotacaoTabela").innerHTML = linhas.join("");
@@ -234,6 +239,7 @@ function ppHtml(c, p, separarAceite = false) {
   const capacidade = [veic?.cubagem && `${fmtNum(veic.cubagem, veic.cubagem % 1 ? 1 : 0)} m³`, veic?.paletes && `${fmtNum(veic.paletes, 0)} paletes`].filter(Boolean).join(" · ");
   const aliq = Number(c.aliquotaIcms || 0).toLocaleString("pt-BR", { maximumFractionDigits: 2 });
   const rt = c.reforma;
+  const tributo = tributoDe(c);
   const validade = Math.max(1, parseInt(p.validade, 10) || 5);
   const linhas = [["Frete peso", c.fretePesoEfetivo]];
   const pctSeguro = c.entradas?.pctSeguro || c.pctAdvalorem || (c.valorMercadoria ? (c.advalorem / c.valorMercadoria) * 100 : 0);
@@ -243,9 +249,9 @@ function ppHtml(c, p, separarAceite = false) {
   if ((c.advalorem || 0) > 0) linhas.push(["Seguro da mercadoria", c.advalorem]);
   if ((c.pedagio || 0) > 0) linhas.push(["Pedágio", c.pedagio]);
   const naBase = !!(rt && rt.naBase);
-  if (!naBase) linhas.push([`ICMS (${aliq}%)`, c.icmsEfetivo]);
+  if (!naBase) linhas.push([`${tributo} (${aliq}%)`, c.icmsEfetivo]);
   if (rt) {
-    if (!naBase) linhas.push(["Frete com ICMS", c.totalEfetivo]);
+    if (!naBase) linhas.push([`Frete com ${tributo}`, c.totalEfetivo]);
     linhas.push([`CBS (${rtPct(rt.cbs)})`, rt.valorCbs], [`IBS (${rtPct(rt.ibs)})`, rt.valorIbs]);
   }
   // CBS/IBS na base do ICMS: o ICMS sai numa linha só, já com a parte sobre eles
@@ -255,14 +261,14 @@ function ppHtml(c, p, separarAceite = false) {
     linhas.splice(1);
     if ((c.advalorem || 0) > 0 && txtSeguro) linhas.push(["Seguro (sobre o valor da mercadoria)", txtSeguro.split(" ")[0]]);
     if (rt) linhas.push(["CBS", rtPct(rt.cbs)], ["IBS", rtPct(rt.ibs)]);
-    linhas.push(["ICMS", "Conforme legislação"], ["Pedágio", "Conforme trecho operacional"]);
+    linhas.push([tributo, "Conforme legislação"], ["Pedágio", "Conforme trecho operacional"]);
   }
 
   const gerais = ppItens(p.generalidades);
   const condicoes = GENERALIDADES_COTACAO.filter(([n]) => p.padrao !== "nao" || !PP_CONDICOES_OPCIONAIS.includes(n)).map(([n, t]) => {
     if (n === "Seguro" && semValores && txtSeguro && (c.advalorem || 0) > 0) return [n, `Seguro de ${txtSeguro}. ${t}`];
     if (n === "Validade") return [n, `Valores válidos por ${validade} dias úteis a partir da emissão e sujeitos à confirmação de disponibilidade de veículo.`];
-    if (n === "Reforma tributária" && rt) return [n, textoReforma(rt, "proposta")];
+    if (n === "Reforma tributária" && rt) return [n, textoReforma(rt, "proposta", tributo)];
     return [n, t];
   });
   if (p.prazo) condicoes.unshift(["Prazo de coleta / entrega", ppTexto(p.prazo)]);

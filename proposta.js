@@ -104,7 +104,7 @@ function dmCarregar(id) {
   set("dreManualValorMercadoria", e.valorMercadoria || 0);
   set("dreManualPctFixo", e.pctCustoFixo ?? 0);
   $("dreManualPctFixo").dataset.manual = "1";
-  rtDefinir("dreManual", c.reforma, c.regime);
+  rtDefinir("dreManual", c.reforma, c.regime, e.pctImpostos);
   calcularDreManual();
   dmEditandoId = id;
   dmSalvoId = id;
@@ -119,6 +119,7 @@ function dmNova() {
   ["dreManualOrigem", "dreManualDestino"].forEach((i) => ($(i).value = ""));
   ["dreManualFretePeso", "dreManualCustoContratacao", "dreManualPedagio", "dreManualCustoExtra", "dreManualValorMercadoria"].forEach((i) => ($(i).value = "0"));
   $("dreManualPctSeguro").value = "0.10";
+  rtCampo("dreManual", "imposto").value = RT_IMPOSTO;
   $("dreManualFretePeso").dataset.manual = "";
   $("dreManualComissao").checked = false;
   delete $("dreManualPctFixo").dataset.manual;
@@ -133,7 +134,7 @@ function dmNova() {
 function renderDreSalvo(c) {
   const e = c.entradas || {};
   const calc = (pct) => calcularDreLado(c.totalEfetivo, e.custoContratacao + e.custoExtra, c.icmsEfetivo, e.pedagio, e.valorMercadoria,
-    e.pctImpostos, pct, parseFloat($("dreProjetadoPctFixo").value) || 0, e.custoExtra, "", rtLer("dreProjetado"), rtRegime("dreProjetado"));
+    rtImposto("dreProjetado"), pct, parseFloat($("dreProjetadoPctFixo").value) || 0, e.custoExtra, "", rtLer("dreProjetado"), rtRegime("dreProjetado"));
   // cotações anteriores à flag continuam como foram salvas
   const d = e.comissaoOn === undefined ? calc(e.pctComissao) : dreComComissao(calc, e.pctComissao);
   if (e.fretePeso > 0) d.composicao = composicaoDe(c);
@@ -149,7 +150,7 @@ function abrirDreSalvo(c) {
   $("dreEfetivoVazio").hidden = true;
   $("btnExportarDreExcel").hidden = true;
   $("btnEditarCotacaoManual").hidden = false;
-  rtDefinir("dreProjetado", c.reforma, c.regime);
+  rtDefinir("dreProjetado", c.reforma, c.regime, c.entradas?.pctImpostos);
   $("dreProjetadoPctFixo").value = c.entradas?.pctCustoFixo ?? 0;
   $("dreProjetadoFixoBox").hidden = false;
   renderDreSalvo(c);

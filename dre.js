@@ -87,7 +87,7 @@ function dreLinhasOperacional(d, opcoes = {}) {
   linhas.push(linha("= Receita Operacional Bruta", receitaBruta,
     `Faturamento ${brl(fat)} − ICMS ${brl(d.icms + icmsExtra)}${ci ? ` − CBS/IBS débito ${brl(debito)} + CBS/IBS crédito ${brl(credito)}` : ""} = <b>${brl(receitaBruta)}</b>`,
     { classe: "dre-total", semPct: true }));
-  if (!real) {
+  if (!real && !somado) {
     linhas.push(linha(`(−) ${rotuloImposto} (${rtPct(d.pctFederais)})`, -d.impostosFederais,
       `Frete com ICMS ${brl(frete)} × ${perc(d.impostosFederais, frete)} = <b>${brl(d.impostosFederais)}</b>`));
   }

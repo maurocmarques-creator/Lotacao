@@ -3,7 +3,7 @@
 /* Data/hora do último deploy — atualizada manualmente a cada push, para o
    cabeçalho mostrar se a versão carregada é a mais recente (ajuda a detectar
    cache antigo de CDN, por exemplo). */
-const BUILD_TIMESTAMP = "30/12/2026 02:06";
+const BUILD_TIMESTAMP = "30/12/2026 02:13";
 
 const NOMES_PADRAO_EIXOS = {
   2: "Toco",
@@ -2722,11 +2722,11 @@ const PCT_SEGURO = 0.0004; // 0,04% do valor da mercadoria
  * própria linha, para não ser contado duas vezes.
  */
 // rt (opcional) = CBS/IBS por fora: entram no total cobrado do cliente e saem como imposto.
-// No lucro presumido o imposto federal é pctImpostos (8%), com ou sem CBS/IBS.
+// No lucro presumido o imposto federal é pctImpostos; com CBS/IBS ele é desconsiderado.
 function calcularDreLado(freteTotal, custoOperacao, icmsRS, pedagio, valorMercadoria, pctImpostos, pctComissao, pctCustoFixo, servicoAdicionalValor, servicoAdicionalDescricao, rt = null, regime = null) {
   const lucroReal = !!(regime && regime.real);
   // Lucro real não tem PIS/COFINS nem imposto federal sobre o frete (entra CBS/IBS a pagar)
-  const pctFederais = lucroReal ? 0 : Number(pctImpostos) || 0;
+  const pctFederais = lucroReal || rt ? 0 : Number(pctImpostos) || 0;
   const impostosFederais = freteTotal * (pctFederais / 100);
   const icms = Number(icmsRS) || 0;
   const rob = freteTotal - impostosFederais - icms;
@@ -2793,7 +2793,7 @@ function preencherTabelaDre(elId, d) {
 let dreAtualCotacaoId = null;
 
 function renderDreProjetado(c) {
-  const d = calcularDreLado(c.totalEfetivo, c.custoEfetivo, c.icmsEfetivo, c.pedagio, c.valorMercadoria, c.pctImpostos, c.pctComissao, parseFloat($("dreProjetadoPctFixo").value) || 0, c.servicoAdicionalValor, c.servicoAdicionalDescricao, rtLer("dreProjetado"), rtRegime("dreProjetado"));
+  const d = calcularDreLado(c.totalEfetivo, c.custoEfetivo, c.icmsEfetivo, c.pedagio, c.valorMercadoria, rtImposto("dreProjetado"), c.pctComissao, parseFloat($("dreProjetadoPctFixo").value) || 0, c.servicoAdicionalValor, c.servicoAdicionalDescricao, rtLer("dreProjetado"), rtRegime("dreProjetado"));
   if (c.fretePesoEfetivo != null) d.composicao = composicaoDe(c);
   preencherTabelaDre("dreTabelaEfetivo", d);
 }
@@ -2860,7 +2860,7 @@ function abrirDreProjetado(id) {
     return;
   }
 
-  rtDefinir("dreProjetado", c.reforma); // começa como a cotação foi salva; dá para ligar/desligar na tela
+  rtDefinir("dreProjetado", c.reforma, null, c.pctImpostos); // começa como a cotação foi salva; dá para ligar/desligar na tela
   $("dreProjetadoPctFixo").value = c.pctCustoFixo || 0;
   $("dreProjetadoFixoBox").hidden = false;
   renderDreProjetado(c);
@@ -2968,7 +2968,7 @@ function paginaDreImpressao(c, dres, numero) {
         </div>
         ${bloco("TIPO: LUCRO PRESUMIDO", presumido, [
           ["ICMS", pct(c.aliquotaIcms)],
-          ["Imposto federal", pct(presumido.pctFederais)],
+          ["Imposto federal", rt ? "não considerado" : pct(presumido.pctFederais)],
           ["CBS / IBS", rt ? `${rtPct(rt.cbs)} / ${rtPct(rt.ibs)}` : "não incluídos"],
           ["Custo fixo", pct(dres.pctCustoFixo)],
           ["Comissão", comissao(presumido)],
@@ -3127,7 +3127,7 @@ async function exportarDreExcel() {
   linha(8, `Custo Extra${custoExtraDescricao}`, c.servicoAdicionalValor || 0, { formato: brl });
   linha(9, "Valor da Mercadoria", c.valorMercadoria, { formato: brl });
   linha(10, "ICMS (R$)", c.icmsEfetivo, { formato: brl });
-  linha(11, "% Impostos Federais", (c.pctImpostos || 0) / 100, { formato: pct });
+  linha(11, "% Impostos Federais", (rtImposto("dreProjetado") ?? c.pctImpostos ?? 0) / 100, { formato: pct });
   linha(12, "% Comissão", (c.pctComissao || 0) / 100, { formato: pct });
   linha(13, "% Custo Fixo (sobre o faturamento)", (parseFloat($("dreProjetadoPctFixo").value) || 0) / 100, { formato: pct });
   [6, 7, 8, 9, 10, 11, 12, 13].forEach((r) => {
@@ -3161,6 +3161,8 @@ async function exportarDreExcel() {
     linha(31, "CBS e IBS por fora", null, { negrito: true });
     linha(32, "% CBS", rt.cbs / 100, { formato: pct });
     linha(33, "% IBS", rt.ibs / 100, { formato: pct });
+    ws.getCell("A17").value = "(-) Impostos Federais (desconsiderados com CBS/IBS)";
+    ws.getCell("B17").value = 0;
     [32, 33].forEach((r) => (ws.getCell(`B${r}`).font = { color: { argb: "FF1D5DB1" } }));
     linha(35, "Base CBS/IBS (Frete Total − ICMS)", { formula: "B16-B10" }, { formato: brl });
     linha(36, "CBS", { formula: "ROUND(B35*B32,2)" }, { formato: brl });
@@ -3808,7 +3810,7 @@ function calcularDreManual() {
     icms,
     pedagio,
     valorMercadoria,
-    ativo.pctImpostos,
+    rtImposto("dreManual"),
     pct,
     pctFixo,
     custoExtra,
@@ -3825,7 +3827,7 @@ function calcularDreManual() {
     entradas: {
       freteTotal, fretePeso: montagem ? montagem.fretePeso : 0, pctSeguro: parseFloat($("dreManualPctSeguro").value) || 0,
       custoContratacao, pedagio, custoExtra, valorMercadoria, mkp: $("mkpSelecionadoManual").value,
-      pctImpostos: ativo.pctImpostos, pctComissao, comissaoOn, pctCustoFixo: pctFixo,
+      pctImpostos: rtImposto("dreManual"), pctComissao, comissaoOn, pctCustoFixo: pctFixo,
       fretePesoManual: $("dreManualFretePeso").dataset.manual === "1",
     },
   };
@@ -4027,7 +4029,7 @@ function cmRenderDre(p, rotuloImposto) {
   $(`cm${p}Tabela`).innerHTML = cmLinhasDre(d, rotuloImposto);
   if (p === "L") {
     $("cmTituloL").textContent = cmNomeRegime(d);
-    cmCampo("L", "PctImp").disabled = !!d.real; // no lucro real não há imposto federal sobre o frete
+    cmCampo("L", "PctImp").disabled = !!(d.real || d.somado); // sem imposto federal no lucro real e com CBS/IBS
   }
   return d;
 }
@@ -4048,7 +4050,7 @@ function abrirDreManualSalvo(c) {
   $("btnExportarDreExcel").hidden = true;
   $("btnEditarCotacaoManual").hidden = false;
 
-  rtDefinir("dreProjetado", c.reforma, c.regime);
+  rtDefinir("dreProjetado", c.reforma, c.regime, c.dreManual?.L?.entradas?.PctImp);
   renderDreManualSalvo(c);
   ativarAba("dre");
 }
@@ -4059,7 +4061,7 @@ function renderDreManualSalvo(c) {
   let ladoL = salvo.L;
   if (ladoL && ladoL.dre) {
     const e = ladoL.entradas || {};
-    ladoL = { ...ladoL, dre: calcularDreLado(e.frete, e.custo, e.icms, e.pedagio, e.mercadoria, e.PctImp, ladoL.comissao ? e.PctCom : 0, e.PctFixo, e.extra, "", rt, rtRegime("dreProjetado")) };
+    ladoL = { ...ladoL, dre: calcularDreLado(e.frete, e.custo, e.icms, e.pedagio, e.mercadoria, rtImposto("dreProjetado"), ladoL.comissao ? e.PctCom : 0, e.PctFixo, e.extra, "", rt, rtRegime("dreProjetado")) };
     if (c.fretePesoEfetivo != null && Math.abs((e.frete || 0) - c.totalEfetivo) < 0.01) ladoL.dre.composicao = composicaoDe(c);
   }
   const dre = { L: ladoL, S: salvo.S };

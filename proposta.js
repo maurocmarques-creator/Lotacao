@@ -15,6 +15,7 @@ function dmAtualizarBotoes() {
   $("dmBtnNova").hidden = !c;
   $("dmBtnProposta").disabled = !dmSalvoId;
   $("dmBtnImprimir").disabled = !dmSalvoId;
+  $("dmBtnImprimirDre").disabled = !dmSalvoId;
 }
 
 async function dmSalvar() {
@@ -188,6 +189,7 @@ $("dmBtnSalvar").addEventListener("click", dmSalvar);
 $("dmBtnNova").addEventListener("click", dmNova);
 $("dmBtnProposta").addEventListener("click", () => dmSalvoId && abrirProposta(dmSalvoId));
 $("dmBtnImprimir").addEventListener("click", () => dmSalvoId && imprimirCotacao(dmSalvoId));
+$("dmBtnImprimirDre").addEventListener("click", () => dmSalvoId && imprimirCotacao(dmSalvoId, true));
 // mudou algo depois de salvar: proposta/PDF só depois de salvar de novo
 ["input", "change"].forEach((ev) => $("tab-dreManual").addEventListener(ev, (e) => {
   if (e.target.id === "dmVendedor" || e.target.closest("#dmAcoes")) return;

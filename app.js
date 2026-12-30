@@ -3,7 +3,7 @@
 /* Data/hora do último deploy — atualizada manualmente a cada push, para o
    cabeçalho mostrar se a versão carregada é a mais recente (ajuda a detectar
    cache antigo de CDN, por exemplo). */
-const BUILD_TIMESTAMP = "27/12/2026 21:19";
+const BUILD_TIMESTAMP = "30/12/2026 01:51";
 
 const NOMES_PADRAO_EIXOS = {
   2: "Toco",
@@ -2456,7 +2456,7 @@ function renderHistorico() {
       ${manual ? `<td colspan="3">Frete Total: <b>${fmtBRL(c.reforma?.total ?? c.totalEfetivo)}</b></td>` : `<td>${fmtBRL(c.totalAntt)}</td>
       <td>${fmtBRL(c.totalMerc)}</td>
       <td>${c.spotDisponivel ? fmtBRL(c.totalSpot) : "—"}</td>`}
-      <td><button type="button" class="btn-secondary btn-imprimir-cotacao" data-imprimir-cotacao="${c.id}" title="Imprimir cotação formal (PDF)">Imprimir</button> <button type="button" class="btn-secondary btn-imprimir-cotacao" data-proposta="${c.id}" title="Proposta comercial para o cliente">${c.proposta ? "Proposta ✓" : "Proposta"}</button>${manual ? ` <button type="button" class="btn-secondary btn-imprimir-cotacao" data-editar-cotacao="${c.id}" title="Voltar para a Cotação Manual para corrigir e atualizar">Editar</button>` : ""}</td>
+      <td><button type="button" class="btn-secondary btn-imprimir-cotacao" data-imprimir-cotacao="${c.id}" title="Imprimir cotação formal (PDF)">Imprimir</button> <button type="button" class="btn-secondary btn-imprimir-cotacao" data-imprimir-dre="${c.id}" title="Cotação + premissas e DRE (uso interno)">Imprimir + DRE</button> <button type="button" class="btn-secondary btn-imprimir-cotacao" data-proposta="${c.id}" title="Proposta comercial para o cliente">${c.proposta ? "Proposta ✓" : "Proposta"}</button>${manual ? ` <button type="button" class="btn-secondary btn-imprimir-cotacao" data-editar-cotacao="${c.id}" title="Voltar para a Cotação Manual para corrigir e atualizar">Editar</button>` : ""}</td>
       <td><button type="button" class="btn-remove" data-remove-cotacao="${c.id}" title="Remover">&times;</button></td>
     `;
     tbody.appendChild(tr);
@@ -2466,6 +2466,13 @@ function renderHistorico() {
     btn.addEventListener("click", (e) => {
       e.stopPropagation();
       imprimirCotacao(btn.dataset.imprimirCotacao);
+    });
+  });
+
+  tbody.querySelectorAll("[data-imprimir-dre]").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      imprimirCotacao(btn.dataset.imprimirDre, true);
     });
   });
 
@@ -2899,11 +2906,98 @@ function textoReforma(rt, documento) {
     `Alterações de alíquota ou de entendimento serão repassadas conforme a legislação vigente.`;
 }
 
-function imprimirCotacao(id) {
+/** DRE de uma cotação salva nos dois regimes, sempre sobre o preço que foi cotado.
+ *  Devolve null quando a cotação não guardou os custos (cotações antigas). */
+function dresDaCotacao(c) {
+  const rt = c.reforma || null;
+  const base = rt || RT_PADRAO;
+  const regimeReal = { real: true, cbs: base.cbs, ibs: base.ibs, irpj: c.regime?.irpj ?? 34 };
+  let calc, pctCustoFixo, pctComissao, zeravel = false;
+  if (c.tipo === "manual") {
+    const lado = c.dreManual?.L;
+    const e = lado?.entradas;
+    if (!e || !e.frete) return null;
+    pctCustoFixo = e.PctFixo || 0;
+    pctComissao = lado.comissao ? e.PctCom || 0 : 0;
+    calc = (regime, pct) => calcularDreLado(e.frete, e.custo, e.icms, e.pedagio, e.mercadoria, e.PctImp, pct, pctCustoFixo, e.extra, "", rt, regime);
+  } else if (c.tipo === "dre") {
+    const e = c.entradas;
+    if (!e) return null;
+    pctCustoFixo = e.pctCustoFixo || 0;
+    pctComissao = e.pctComissao || 0;
+    zeravel = e.comissaoOn !== undefined;
+    calc = (regime, pct) => calcularDreLado(c.totalEfetivo, e.custoContratacao + e.custoExtra, c.icmsEfetivo, e.pedagio, e.valorMercadoria, e.pctImpostos, pct, pctCustoFixo, e.custoExtra, "", rt, regime);
+  } else {
+    if (!("mkp" in c) || c.custoEfetivo == null) return null;
+    pctCustoFixo = c.pctCustoFixo || 0;
+    pctComissao = c.pctComissao || 0;
+    calc = (regime, pct) => calcularDreLado(c.totalEfetivo, c.custoEfetivo, c.icmsEfetivo, c.pedagio, c.valorMercadoria, c.pctImpostos, pct, pctCustoFixo, c.servicoAdicionalValor, c.servicoAdicionalDescricao, rt, regime);
+  }
+  const um = (regime) => (zeravel ? dreComComissao((pct) => calc(regime, pct), pctComissao) : calc(regime, pctComissao));
+  return { rt, regimeReal, pctCustoFixo, pctComissao, presumido: um(null), real: um(regimeReal) };
+}
+
+/** Segunda página do "Imprimir + DRE": premissas, DRE Lucro Presumido e DRE Lucro Real. */
+function paginaDreImpressao(c, dres, numero) {
+  const { rt, regimeReal, presumido, real } = dres;
+  const pct = (v) => `${Number(v || 0).toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%`;
+  const comissao = (d) => (d.comissaoZerada ? "0% (zerada: resultado ficaria negativo)" : pct(dres.pctComissao));
+  const premissas = (itens) => `<div class="cp-premissas">${itens.map(([n, v]) => `<span><small>${n}</small>${v}</span>`).join("")}</div>`;
+  const bloco = (titulo, d, itens) => `
+    <div class="cp-secao">${titulo}</div>
+    ${premissas(itens)}
+    <table class="cp-dre">${dreLinhasOperacional(d)}</table>`;
+  const resumo = (nome, d) => `<div><small>${nome}</small><b class="${d.resultadoFinal < 0 ? "cp-neg" : "cp-pos"}">${fmtBRL(d.resultadoFinal)}</b><span>Margem ${fmtNum(d.resultadoPct, 2)}%</span></div>`;
+
+  return `
+    <div class="cp-pagina cp-folha cp-analise">
+      <div class="cp-topo">
+        <div class="cp-empresa">
+          <div class="cp-marca">PORTOEXPRESS</div>
+          <div class="cp-marca-sub">ANÁLISE DA COTAÇÃO Nº ${numero}</div>
+        </div>
+        <div class="cp-interno">USO INTERNO<small>Não enviar ao cliente</small></div>
+      </div>
+      <div class="cp-faixa-laranja"></div>
+      <div class="cp-corpo">
+        <div class="cp-meta">
+          <span>${escHtml(localComUf(c.origem, c.ufOrigem))} → ${escHtml(localComUf(c.destino, c.ufDestino))}</span>
+          <span>${escHtml(c.tipoVeiculoMercado || "—")}</span>
+          <span>Mercadoria: ${fmtBRL(c.valorMercadoria)}</span>
+          <span><b>Preço ao cliente: ${fmtBRL(rt ? rt.total : c.totalEfetivo)}</b></span>
+        </div>
+        ${bloco("TIPO: LUCRO PRESUMIDO", presumido, [
+          ["ICMS", pct(c.aliquotaIcms)],
+          [rt ? "Federais (sem PIS/COFINS)" : "Impostos federais", pct(presumido.pctFederais)],
+          ["CBS / IBS", rt ? `${rtPct(rt.cbs)} / ${rtPct(rt.ibs)}` : "não incluídos"],
+          ["Custo fixo", pct(dres.pctCustoFixo)],
+          ["Comissão", comissao(presumido)],
+        ])}
+        ${bloco("TIPO: LUCRO REAL", real, [
+          ["ICMS", pct(c.aliquotaIcms)],
+          ["CBS / IBS (débito − crédito)", `${rtPct(regimeReal.cbs)} / ${rtPct(regimeReal.ibs)}`],
+          ["IRPJ + CSLL", pct(regimeReal.irpj)],
+          ["Custo fixo", pct(dres.pctCustoFixo)],
+          ["Comissão", comissao(real)],
+        ])}
+        <div class="cp-secao">COMPARATIVO DO RESULTADO</div>
+        <div class="cp-comparativo">${resumo("Lucro Presumido", presumido)}${resumo("Lucro Real", real)}</div>
+      </div>
+      <div class="cp-rodape"><span>PORTOEXPRESS LOGÍSTICA LTDA · USO INTERNO</span><span>Cotação Nº ${numero}</span><span>Página 2 de 2</span></div>
+    </div>`;
+}
+
+function imprimirCotacao(id, comDre = false) {
   const c = historicoCotacoes.find((item) => item.id === id);
   if (!c) return;
   if (c.totalEfetivo == null || c.icmsEfetivo == null) {
     alert("Esta cotação não tem o valor final (Custo Efetivo) calculado, então não dá para gerar a cotação formal.");
+    return;
+  }
+
+  const dres = comDre ? dresDaCotacao(c) : null;
+  if (comDre && !dres) {
+    alert("Esta cotação não guardou os custos, então não dá para montar o DRE. Use o botão Imprimir.");
     return;
   }
 
@@ -2930,7 +3024,7 @@ function imprimirCotacao(id) {
 
   const numero = escHtml(c.numeroFormatado || "—");
   $("cotacaoPrint").innerHTML = `
-    <div class="cp-pagina${rt ? " cp-compacto" : ""}">
+    <div class="cp-pagina${rt ? " cp-compacto" : ""}${dres ? " cp-folha" : ""}">
       <div class="cp-topo">
         <div class="cp-empresa">
           <div class="cp-marca">PORTOEXPRESS</div>
@@ -2968,15 +3062,15 @@ function imprimirCotacao(id) {
           <div><b>CLIENTE / EMPRESA</b><i></i><small>Nome / Cargo · CNPJ · Data</small></div>
         </div>
       </div>
-      <div class="cp-rodape"><span>PORTOEXPRESS LOGÍSTICA LTDA</span><span>Cotação Nº ${numero}</span><span>Página 1 de 1</span></div>
-    </div>`;
+      <div class="cp-rodape"><span>PORTOEXPRESS LOGÍSTICA LTDA</span><span>Cotação Nº ${numero}</span><span>Página 1 de ${dres ? 2 : 1}</span></div>
+    </div>${dres ? paginaDreImpressao(c, dres, numero) : ""}`;
 
   const tituloOriginal = document.title;
   const estiloPagina = document.createElement("style");
   estiloPagina.textContent = "@page { size: A4; margin: 0; }";
   document.head.appendChild(estiloPagina);
   document.body.classList.add("imprimindo-cotacao");
-  document.title = `Cotacao-${String(c.numeroFormatado || "").replace("/", "-")}`;
+  document.title = `Cotacao-${String(c.numeroFormatado || "").replace("/", "-")}${dres ? "-DRE-interno" : ""}`;
   const limpar = () => {
     document.body.classList.remove("imprimindo-cotacao");
     estiloPagina.remove();

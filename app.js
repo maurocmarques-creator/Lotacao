@@ -3,7 +3,7 @@
 /* Data/hora do último deploy — atualizada manualmente a cada push, para o
    cabeçalho mostrar se a versão carregada é a mais recente (ajuda a detectar
    cache antigo de CDN, por exemplo). */
-const BUILD_TIMESTAMP = "30/12/2026 02:36";
+const BUILD_TIMESTAMP = "30/12/2026 02:43";
 
 const NOMES_PADRAO_EIXOS = {
   2: "Toco",
@@ -2999,7 +2999,7 @@ function paginaDreImpressao(c, dres, numero) {
   ];
   const temComissao = cenarios.some((x) => x.d.comissaoZerada);
   const premissa = (rotulo, valores) => `<tr class="cp-prem"><td>${rotulo}</td>${valores.map((v) => `<td colspan="2">${v}</td>`).join("")}</tr>`;
-  const grupo = (nome) => `<tr class="cp-grupo"><td colspan="7">${nome}</td></tr>`;
+  const grupo = (nome) => `<tr class="cp-grupo"><td>${nome}</td>${`<td colspan="2"></td>`.repeat(cenarios.length)}</tr>`;
   // valor(d) = número com sinal (null = não se aplica ao cenário)
   const linha = (rotulo, valor, classe = "", semPct = false) => `<tr class="${classe}"><td>${rotulo}</td>${cenarios
     .map(({ d }) => {
@@ -3013,14 +3013,28 @@ function paginaDreImpressao(c, dres, numero) {
   const debito = (d) => (d.cbsIbs ? d.cbsIbs.debito : 0);
   const credito = (d) => (d.cbsIbs ? d.cbsIbs.credito : 0);
 
+  // memória de cálculo do faturamento: só abre peso/seguro/pedágio se eles fecham com o frete cotado
+  const m = composicaoDe(c);
+  const detalhada = c.fretePesoEfetivo != null && Math.abs(m.fretePeso + m.seguro + m.pedagio - (real.freteTotal - real.icms)) < 0.05;
+  const pctSeguro = m.mercadoria && m.seguro ? ` (${((m.seguro / m.mercadoria) * 100).toLocaleString("pt-BR", { maximumFractionDigits: 3 })}% da mercadoria)` : "";
+  const parcela = (rotulo, valor, classe = "") => linha(rotulo, valor, `cp-mem ${classe}`, true);
+  const memoria = [
+    grupo("Memória de cálculo do faturamento"),
+    ...(detalhada ? [parcela("Frete Peso", () => m.fretePeso), parcela(`(+) Seguro${pctSeguro}`, () => m.seguro), parcela("(+) Pedágio", () => m.pedagio)] : []),
+    parcela("= Frete sem impostos", (d) => d.freteTotal - d.icms, "cp-parcial"),
+    parcela(`(+) CBS (${rtPct(rtCom.cbs)})`, (d) => (d.somado ? d.somado.cbs : null)),
+    parcela(`(+) IBS (${rtPct(rtCom.ibs)})`, (d) => (d.somado ? d.somado.ibs : null)),
+    parcela(`(+) ICMS por dentro (${pct(c.aliquotaIcms)})`, icms),
+  ].join("");
+
   const tabela = `
     <table class="cp-tri">
       <thead><tr><th></th>${cenarios.map((x) => `<th colspan="2">${x.nome}</th>`).join("")}</tr></thead>
       <tbody>
-        ${premissa("CBS / IBS", [`${rtPct(regimeReal.cbs)} / ${rtPct(regimeReal.ibs)}`, "não incluídos", `${rtPct(rtCom.cbs)} / ${rtPct(rtCom.ibs)}`])}
         ${premissa("Imposto federal", ["não há", pct(semCbs.pctFederais), pct(comCbs.pctFederais)])}
         ${premissa("IRPJ + CSLL", [pct(regimeReal.irpj), "no imposto federal", "no imposto federal"])}
-        ${linha("Faturamento Total", (d) => d.faturamento, "cp-forte")}
+        ${memoria}
+        ${linha("= Faturamento Total", (d) => d.faturamento, "cp-forte cp-sub")}
         ${grupo("Impostos")}
         ${linha("(−) ICMS", (d) => -icms(d))}
         ${linha("(−) CBS/IBS débito", (d) => (d.cbsIbs ? -debito(d) : null))}

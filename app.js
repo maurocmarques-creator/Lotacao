@@ -3,7 +3,7 @@
 /* Data/hora do último deploy — atualizada manualmente a cada push, para o
    cabeçalho mostrar se a versão carregada é a mais recente (ajuda a detectar
    cache antigo de CDN, por exemplo). */
-const BUILD_TIMESTAMP = "30/12/2026 02:21";
+const BUILD_TIMESTAMP = "30/12/2026 02:29";
 
 const NOMES_PADRAO_EIXOS = {
   2: "Toco",
@@ -2916,49 +2916,98 @@ function impostoPresumidoSalvo(c) {
   return c.reforma ? RT_IMPOSTO_CBS : salvo;
 }
 
-/** DRE de uma cotação salva nos dois regimes, sempre sobre o preço que foi cotado.
- *  Devolve null quando a cotação não guardou os custos (cotações antigas). */
+/** Os três DREs do "Imprimir + DRE": Lucro real (sobre o preço cotado), Lucro presumido sem CBS/IBS
+ *  e Lucro presumido com CBS/IBS. Devolve null quando a cotação não guardou os custos (antigas). */
 function dresDaCotacao(c) {
   const rt = c.reforma || null;
-  const base = rt || RT_PADRAO;
-  const regimeReal = { real: true, cbs: base.cbs, ibs: base.ibs, irpj: c.regime?.irpj ?? 34 };
+  const rtCom = rt || { ...RT_PADRAO, naBase: false };
+  const regimeReal = { real: true, cbs: rtCom.cbs, ibs: rtCom.ibs, irpj: c.regime?.irpj ?? 34 };
   let calc, pctCustoFixo, pctComissao, zeravel = false;
-  const imposto = impostoPresumidoSalvo(c);
   if (c.tipo === "manual") {
     const lado = c.dreManual?.L;
     const e = lado?.entradas;
     if (!e || !e.frete) return null;
     pctCustoFixo = e.PctFixo || 0;
     pctComissao = lado.comissao ? e.PctCom || 0 : 0;
-    calc = (regime, pct) => calcularDreLado(e.frete, e.custo, e.icms, e.pedagio, e.mercadoria, imposto, pct, pctCustoFixo, e.extra, "", rt, regime);
+    calc = (taxas, regime, imposto, pct) => calcularDreLado(e.frete, e.custo, e.icms, e.pedagio, e.mercadoria, imposto, pct, pctCustoFixo, e.extra, "", taxas, regime);
   } else if (c.tipo === "dre") {
     const e = c.entradas;
     if (!e) return null;
     pctCustoFixo = e.pctCustoFixo || 0;
     pctComissao = e.pctComissao || 0;
     zeravel = e.comissaoOn !== undefined;
-    calc = (regime, pct) => calcularDreLado(c.totalEfetivo, e.custoContratacao + e.custoExtra, c.icmsEfetivo, e.pedagio, e.valorMercadoria, imposto, pct, pctCustoFixo, e.custoExtra, "", rt, regime);
+    calc = (taxas, regime, imposto, pct) => calcularDreLado(c.totalEfetivo, e.custoContratacao + e.custoExtra, c.icmsEfetivo, e.pedagio, e.valorMercadoria, imposto, pct, pctCustoFixo, e.custoExtra, "", taxas, regime);
   } else {
     if (!("mkp" in c) || c.custoEfetivo == null) return null;
     pctCustoFixo = c.pctCustoFixo || 0;
     pctComissao = c.pctComissao || 0;
-    calc = (regime, pct) => calcularDreLado(c.totalEfetivo, c.custoEfetivo, c.icmsEfetivo, c.pedagio, c.valorMercadoria, imposto, pct, pctCustoFixo, c.servicoAdicionalValor, c.servicoAdicionalDescricao, rt, regime);
+    calc = (taxas, regime, imposto, pct) => calcularDreLado(c.totalEfetivo, c.custoEfetivo, c.icmsEfetivo, c.pedagio, c.valorMercadoria, imposto, pct, pctCustoFixo, c.servicoAdicionalValor, c.servicoAdicionalDescricao, taxas, regime);
   }
-  const um = (regime) => (zeravel ? dreComComissao((pct) => calc(regime, pct), pctComissao) : calc(regime, pctComissao));
-  return { rt, regimeReal, pctCustoFixo, pctComissao, presumido: um(null), real: um(regimeReal) };
+  const um = (taxas, regime, imposto) => (zeravel ? dreComComissao((pct) => calc(taxas, regime, imposto, pct), pctComissao) : calc(taxas, regime, imposto, pctComissao));
+  // o % digitado e salvo vale para o cenário em que a cotação foi feita; o outro usa o padrão
+  const impostoSem = rt ? RT_IMPOSTO : impostoPresumidoSalvo(c);
+  const impostoCom = rt ? impostoPresumidoSalvo(c) : RT_IMPOSTO_CBS;
+  return {
+    rt, rtCom, regimeReal, pctCustoFixo, pctComissao,
+    real: um(rt, regimeReal, 0),
+    semCbs: um(null, null, impostoSem),
+    comCbs: um(rtCom, null, impostoCom),
+  };
 }
 
-/** Segunda página do "Imprimir + DRE": premissas, DRE Lucro Presumido e DRE Lucro Real. */
+/** Segunda página do "Imprimir + DRE": premissas e os três DREs lado a lado. */
 function paginaDreImpressao(c, dres, numero) {
-  const { rt, regimeReal, presumido, real } = dres;
+  const { rt, rtCom, regimeReal, real, semCbs, comCbs } = dres;
   const pct = (v) => `${Number(v || 0).toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%`;
-  const comissao = (d) => (d.comissaoZerada ? "0% (zerada: resultado ficaria negativo)" : pct(dres.pctComissao));
-  const premissas = (itens) => `<div class="cp-premissas">${itens.map(([n, v]) => `<span><small>${n}</small>${v}</span>`).join("")}</div>`;
-  const bloco = (titulo, d, itens) => `
-    <div class="cp-secao">${titulo}</div>
-    ${premissas(itens)}
-    <table class="cp-dre">${dreLinhasOperacional(d)}</table>`;
-  const resumo = (nome, d) => `<div><small>${nome}</small><b class="${d.resultadoFinal < 0 ? "cp-neg" : "cp-pos"}">${fmtBRL(d.resultadoFinal)}</b><span>Margem ${fmtNum(d.resultadoPct, 2)}%</span></div>`;
+  const cenarios = [
+    { nome: "Lucro Real", d: real },
+    { nome: "Presumido sem CBS/IBS", d: semCbs },
+    { nome: "Presumido com CBS/IBS", d: comCbs },
+  ];
+  const temComissao = cenarios.some((x) => x.d.comissaoZerada);
+  const premissa = (rotulo, valores) => `<tr class="cp-prem"><td>${rotulo}</td>${valores.map((v) => `<td colspan="2">${v}</td>`).join("")}</tr>`;
+  const grupo = (nome) => `<tr class="cp-grupo"><td colspan="7">${nome}</td></tr>`;
+  // valor(d) = número com sinal (null = não se aplica ao cenário)
+  const linha = (rotulo, valor, classe = "", semPct = false) => `<tr class="${classe}"><td>${rotulo}</td>${cenarios
+    .map(({ d }) => {
+      const v = valor(d);
+      if (v === null) return `<td>—</td><td></td>`;
+      const cor = v < -0.004 ? "cp-neg" : v > 0.004 ? "cp-pos" : "";
+      return `<td class="${cor}">${fmtBRL(v)}</td><td>${semPct || !d.faturamento ? "" : `${fmtNum((Math.abs(v) / d.faturamento) * 100, 2)}%`}</td>`;
+    })
+    .join("")}</tr>`;
+  const icms = (d) => d.icms + (d.icmsExtra || 0);
+  const debito = (d) => (d.cbsIbs ? d.cbsIbs.debito : 0);
+  const credito = (d) => (d.cbsIbs ? d.cbsIbs.credito : 0);
+
+  const tabela = `
+    <table class="cp-tri">
+      <thead><tr><th></th>${cenarios.map((x) => `<th colspan="2">${x.nome}</th>`).join("")}</tr></thead>
+      <tbody>
+        ${premissa("CBS / IBS", [`${rtPct(regimeReal.cbs)} / ${rtPct(regimeReal.ibs)}`, "não incluídos", `${rtPct(rtCom.cbs)} / ${rtPct(rtCom.ibs)}`])}
+        ${premissa("Imposto federal", ["não há", pct(semCbs.pctFederais), pct(comCbs.pctFederais)])}
+        ${premissa("IRPJ + CSLL", [pct(regimeReal.irpj), "no imposto federal", "no imposto federal"])}
+        ${linha("Faturamento Total", (d) => d.faturamento, "cp-forte")}
+        ${grupo("Impostos")}
+        ${linha("(−) ICMS", (d) => -icms(d))}
+        ${linha("(−) CBS/IBS débito", (d) => (d.cbsIbs ? -debito(d) : null))}
+        ${linha("(+) CBS/IBS crédito", (d) => (d.cbsIbs ? credito(d) : null))}
+        ${linha("= Receita Operacional Bruta", (d) => d.faturamento - icms(d) - debito(d) + credito(d), "cp-sub", true)}
+        ${linha("(−) Imposto federal", (d) => (d.real ? null : -d.impostosFederais))}
+        ${grupo("Custos")}
+        ${linha("(−) Custo da contratação", (d) => -d.custoContratacao)}
+        ${linha("(−) Pedágio", (d) => -d.pedagio)}
+        ${linha("(−) Custo extra", (d) => -d.servicoAdicional)}
+        ${linha("(−) Seguro (0,04% da mercadoria)", (d) => -d.custoSeguro)}
+        ${linha(`(−) Comissão${temComissao ? " *" : ""}`, (d) => -d.comissao)}
+        ${linha("(−) Custo fixo", (d) => -d.custoFixo)}
+        ${linha("= Resultado operacional", (d) => d.resultado, "cp-sub", true)}
+        ${linha("(−) IRPJ e CSLL", (d) => (d.real ? -d.real.irpj : null))}
+        ${linha("= Resultado", (d) => d.resultadoFinal, "cp-sub", true)}
+        <tr class="cp-margem"><td>= Margem %</td>${cenarios.map(({ d }) => `<td class="${d.resultadoFinal < 0 ? "cp-neg" : "cp-pos"}">${fmtNum(d.resultadoPct, 2)}%</td><td></td>`).join("")}</tr>
+      </tbody>
+    </table>`;
+  const resumo = ({ nome, d }) => `<div><small>${nome}</small><b class="${d.resultadoFinal < 0 ? "cp-neg" : "cp-pos"}">${fmtBRL(d.resultadoFinal)}</b><span>Margem ${fmtNum(d.resultadoPct, 2)}%</span></div>`;
 
   return `
     <div class="cp-pagina cp-folha cp-analise">
@@ -2975,24 +3024,13 @@ function paginaDreImpressao(c, dres, numero) {
           <span>${escHtml(localComUf(c.origem, c.ufOrigem))} → ${escHtml(localComUf(c.destino, c.ufDestino))}</span>
           <span>${escHtml(c.tipoVeiculoMercado || "—")}</span>
           <span>Mercadoria: ${fmtBRL(c.valorMercadoria)}</span>
-          <span><b>Preço ao cliente: ${fmtBRL(rt ? rt.total : c.totalEfetivo)}</b></span>
+          <span><b>Preço cotado: ${fmtBRL(rt ? rt.total : c.totalEfetivo)}</b></span>
         </div>
-        ${bloco("TIPO: LUCRO PRESUMIDO", presumido, [
-          ["ICMS", pct(c.aliquotaIcms)],
-          ["Imposto federal", pct(presumido.pctFederais)],
-          ["CBS / IBS", rt ? `${rtPct(rt.cbs)} / ${rtPct(rt.ibs)}` : "não incluídos"],
-          ["Custo fixo", pct(dres.pctCustoFixo)],
-          ["Comissão", comissao(presumido)],
-        ])}
-        ${bloco("TIPO: LUCRO REAL", real, [
-          ["ICMS", pct(c.aliquotaIcms)],
-          ["CBS / IBS (débito − crédito)", `${rtPct(regimeReal.cbs)} / ${rtPct(regimeReal.ibs)}`],
-          ["IRPJ + CSLL", pct(regimeReal.irpj)],
-          ["Custo fixo", pct(dres.pctCustoFixo)],
-          ["Comissão", comissao(real)],
-        ])}
+        <div class="cp-secao">DRE POR REGIME</div>
+        <div class="cp-nota">ICMS ${pct(c.aliquotaIcms)} · Custo fixo ${pct(dres.pctCustoFixo)} · Comissão ${pct(dres.pctComissao)}${temComissao ? " (* zerada onde o resultado ficaria negativo)" : ""} · o Faturamento é o preço ao cliente em cada cenário</div>
+        ${tabela}
         <div class="cp-secao">COMPARATIVO DO RESULTADO</div>
-        <div class="cp-comparativo">${resumo("Lucro Presumido", presumido)}${resumo("Lucro Real", real)}</div>
+        <div class="cp-comparativo">${cenarios.map(resumo).join("")}</div>
       </div>
       <div class="cp-rodape"><span>PORTOEXPRESS LOGÍSTICA LTDA · USO INTERNO</span><span>Cotação Nº ${numero}</span><span>Página 2 de 2</span></div>
     </div>`;

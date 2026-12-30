@@ -545,12 +545,13 @@ tr.rt-linha td { color: var(--blue-700); }
 #cotacaoPrint .cp-tri { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 8.6pt; }
 #cotacaoPrint .cp-tri th { width: 43mm; font-size: 8.6pt; color: var(--cp-navy); text-align: right; padding: 1.8mm 2mm 1.2mm; border-bottom: .5mm solid var(--cp-navy); }
 #cotacaoPrint .cp-tri th:first-child { width: auto; }
-#cotacaoPrint .cp-tri td { padding: .95mm 2mm; border-bottom: .2mm solid #E3E6EB; text-align: right; white-space: nowrap; }
+#cotacaoPrint .cp-tri td { padding: .87mm 2mm; border-bottom: .2mm solid #E3E6EB; text-align: right; white-space: nowrap; }
 #cotacaoPrint .cp-tri td:first-child { text-align: left; padding-left: 3.5mm; border-right: .35mm solid #D0D5DD; }
 /* cada cenário = valor + % */
 #cotacaoPrint .cp-tri tbody tr:not(.cp-prem):not(.cp-grupo) td:nth-child(odd):not(:first-child) { color: var(--cp-mute); font-size: 7pt; font-weight: 400; border-right: .35mm solid #D0D5DD; }
 #cotacaoPrint .cp-tri tr.cp-prem td { color: var(--cp-mute); font-size: 7.8pt; background: #F7F8FA; }
 #cotacaoPrint .cp-tri tr.cp-prem td:not(:first-child) { color: var(--cp-navy); font-weight: 700; border-right: .35mm solid #D0D5DD; }
+#cotacaoPrint .cp-tri .cp-obs { display: block; white-space: normal; font-size: 6.6pt; line-height: 1.15; }
 #cotacaoPrint .cp-tri tr.cp-grupo td { border-right: .35mm solid #D0D5DD; font-size: 6.8pt; font-weight: 700; text-transform: uppercase; color: var(--cp-navy); background: #F7F8FA; padding-top: .7mm; padding-bottom: .7mm; }
 #cotacaoPrint .cp-tri tr.cp-forte td, #cotacaoPrint .cp-tri tr.cp-sub td, #cotacaoPrint .cp-tri tr.cp-margem td { font-weight: 700; }
 #cotacaoPrint .cp-tri tr.cp-sub td { border-top: .35mm solid var(--cp-navy); }

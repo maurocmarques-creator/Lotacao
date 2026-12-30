@@ -3,7 +3,7 @@
 /* Data/hora do último deploy — atualizada manualmente a cada push, para o
    cabeçalho mostrar se a versão carregada é a mais recente (ajuda a detectar
    cache antigo de CDN, por exemplo). */
-const BUILD_TIMESTAMP = "30/12/2026 02:43";
+const BUILD_TIMESTAMP = "30/12/2026 02:49";
 
 const NOMES_PADRAO_EIXOS = {
   2: "Toco",
@@ -3031,7 +3031,7 @@ function paginaDreImpressao(c, dres, numero) {
     <table class="cp-tri">
       <thead><tr><th></th>${cenarios.map((x) => `<th colspan="2">${x.nome}</th>`).join("")}</tr></thead>
       <tbody>
-        ${premissa("Imposto federal", ["não há", pct(semCbs.pctFederais), pct(comCbs.pctFederais)])}
+        ${premissa("Imposto federal", [`<span class="cp-obs">Impostos destacados no IRPJ/CSLL no resultado e CBS/IBS no campo próprio</span>`, pct(semCbs.pctFederais), pct(comCbs.pctFederais)])}
         ${premissa("IRPJ + CSLL", [pct(regimeReal.irpj), "no imposto federal", "no imposto federal"])}
         ${memoria}
         ${linha("= Faturamento Total", (d) => d.faturamento, "cp-forte cp-sub")}

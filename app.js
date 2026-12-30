@@ -3,7 +3,7 @@
 /* Data/hora do último deploy — atualizada manualmente a cada push, para o
    cabeçalho mostrar se a versão carregada é a mais recente (ajuda a detectar
    cache antigo de CDN, por exemplo). */
-const BUILD_TIMESTAMP = "30/12/2026 01:58";
+const BUILD_TIMESTAMP = "30/12/2026 02:06";
 
 const NOMES_PADRAO_EIXOS = {
   2: "Toco",
@@ -2721,12 +2721,12 @@ const PCT_SEGURO = 0.0004; // 0,04% do valor da mercadoria
  * R$/km×km), sempre SEM pedágio e SEM serviço adicional — cada um entra à parte, como sua
  * própria linha, para não ser contado duas vezes.
  */
-// rt (opcional) = CBS/IBS por fora: entram no total cobrado do cliente e saem como imposto (não
-// mudam a margem), e o PIS/COFINS é descontado dos Impostos Federais.
+// rt (opcional) = CBS/IBS por fora: entram no total cobrado do cliente e saem como imposto.
+// No lucro presumido o imposto federal é pctImpostos (8%), com ou sem CBS/IBS.
 function calcularDreLado(freteTotal, custoOperacao, icmsRS, pedagio, valorMercadoria, pctImpostos, pctComissao, pctCustoFixo, servicoAdicionalValor, servicoAdicionalDescricao, rt = null, regime = null) {
   const lucroReal = !!(regime && regime.real);
   // Lucro real não tem PIS/COFINS nem imposto federal sobre o frete (entra CBS/IBS a pagar)
-  const pctFederais = lucroReal ? 0 : rt ? Math.max((Number(pctImpostos) || 0) - rt.desconto, 0) : pctImpostos;
+  const pctFederais = lucroReal ? 0 : Number(pctImpostos) || 0;
   const impostosFederais = freteTotal * (pctFederais / 100);
   const icms = Number(icmsRS) || 0;
   const rob = freteTotal - impostosFederais - icms;
@@ -2968,7 +2968,7 @@ function paginaDreImpressao(c, dres, numero) {
         </div>
         ${bloco("TIPO: LUCRO PRESUMIDO", presumido, [
           ["ICMS", pct(c.aliquotaIcms)],
-          [rt ? "Federais (sem PIS/COFINS)" : "Impostos federais", pct(presumido.pctFederais)],
+          ["Imposto federal", pct(presumido.pctFederais)],
           ["CBS / IBS", rt ? `${rtPct(rt.cbs)} / ${rtPct(rt.ibs)}` : "não incluídos"],
           ["Custo fixo", pct(dres.pctCustoFixo)],
           ["Comissão", comissao(presumido)],
@@ -3161,14 +3161,12 @@ async function exportarDreExcel() {
     linha(31, "CBS e IBS por fora", null, { negrito: true });
     linha(32, "% CBS", rt.cbs / 100, { formato: pct });
     linha(33, "% IBS", rt.ibs / 100, { formato: pct });
-    linha(34, "% PIS/COFINS descontado dos federais", rt.desconto / 100, { formato: pct });
-    [32, 33, 34].forEach((r) => (ws.getCell(`B${r}`).font = { color: { argb: "FF1D5DB1" } }));
+    [32, 33].forEach((r) => (ws.getCell(`B${r}`).font = { color: { argb: "FF1D5DB1" } }));
     linha(35, "Base CBS/IBS (Frete Total − ICMS)", { formula: "B16-B10" }, { formato: brl });
     linha(36, "CBS", { formula: "ROUND(B35*B32,2)" }, { formato: brl });
     linha(37, "IBS", { formula: "ROUND(B35*B33,2)" }, { formato: brl });
     linha(38, "Faturamento Total (com CBS/IBS)", { formula: rt.naBase ? "B16+B36+B37+B52" : "B16+B36+B37" }, { negrito: true, formato: brl });
     if (rt.naBase) linha(52, "ICMS sobre CBS/IBS (na base do ICMS; recebido e recolhido)", { formula: "ROUND((B36+B37)*B10/(B16-B10),2)" }, { formato: brl });
-    ws.getCell("B17").value = { formula: "-B16*MAX(B11-B34,0)" };
     ws.getCell("B27").value = { formula: "-B38*B13" }; // custo fixo sobre o faturamento com CBS/IBS
 
   }

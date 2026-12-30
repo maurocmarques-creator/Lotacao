@@ -88,8 +88,8 @@ function dreLinhasOperacional(d, opcoes = {}) {
     `Faturamento ${brl(fat)} − ICMS ${brl(d.icms + icmsExtra)}${ci ? ` − CBS/IBS débito ${brl(debito)} + CBS/IBS crédito ${brl(credito)}` : ""} = <b>${brl(receitaBruta)}</b>`,
     { classe: "dre-total", semPct: true }));
   if (!real) {
-    linhas.push(linha(`(−) ${rotuloImposto}`, -d.impostosFederais,
-      `Frete com ICMS ${brl(frete)} × ${perc(d.impostosFederais, frete)}${somado ? " (sem PIS/COFINS)" : ""} = <b>${brl(d.impostosFederais)}</b>`));
+    linhas.push(linha(`(−) ${rotuloImposto} (${rtPct(d.pctFederais)})`, -d.impostosFederais,
+      `Frete com ICMS ${brl(frete)} × ${perc(d.impostosFederais, frete)} = <b>${brl(d.impostosFederais)}</b>`));
   }
 
   linhas.push(grupo("Custos"));

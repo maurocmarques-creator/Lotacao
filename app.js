@@ -3,7 +3,7 @@
 /* Data/hora do último deploy — atualizada manualmente a cada push, para o
    cabeçalho mostrar se a versão carregada é a mais recente (ajuda a detectar
    cache antigo de CDN, por exemplo). */
-const BUILD_TIMESTAMP = "30/12/2026 02:29";
+const BUILD_TIMESTAMP = "30/12/2026 02:36";
 
 const NOMES_PADRAO_EIXOS = {
   2: "Toco",
@@ -2456,7 +2456,7 @@ function renderHistorico() {
       ${manual ? `<td colspan="3">Frete Total: <b>${fmtBRL(c.reforma?.total ?? c.totalEfetivo)}</b></td>` : `<td>${fmtBRL(c.totalAntt)}</td>
       <td>${fmtBRL(c.totalMerc)}</td>
       <td>${c.spotDisponivel ? fmtBRL(c.totalSpot) : "—"}</td>`}
-      <td><button type="button" class="btn-secondary btn-imprimir-cotacao" data-imprimir-cotacao="${c.id}" title="Imprimir cotação formal (PDF)">Imprimir</button> <button type="button" class="btn-secondary btn-imprimir-cotacao" data-imprimir-dre="${c.id}" title="Cotação + premissas e DRE (uso interno)">Imprimir + DRE</button> <button type="button" class="btn-secondary btn-imprimir-cotacao" data-proposta="${c.id}" title="Proposta comercial para o cliente">${c.proposta ? "Proposta ✓" : "Proposta"}</button>${manual ? ` <button type="button" class="btn-secondary btn-imprimir-cotacao" data-editar-cotacao="${c.id}" title="Voltar para a Cotação Manual para corrigir e atualizar">Editar</button>` : ""}</td>
+      <td><button type="button" class="btn-secondary btn-imprimir-cotacao" data-imprimir-cotacao="${c.id}" title="Imprimir cotação formal (PDF)">Imprimir</button> <button type="button" class="btn-secondary btn-imprimir-cotacao" data-imprimir-dre="${c.id}" title="DRE por regime (uso interno)">Imprimir + DRE</button> <button type="button" class="btn-secondary btn-imprimir-cotacao" data-proposta="${c.id}" title="Proposta comercial para o cliente">${c.proposta ? "Proposta ✓" : "Proposta"}</button>${manual ? ` <button type="button" class="btn-secondary btn-imprimir-cotacao" data-editar-cotacao="${c.id}" title="Voltar para a Cotação Manual para corrigir e atualizar">Editar</button>` : ""}</td>
       <td><button type="button" class="btn-remove" data-remove-cotacao="${c.id}" title="Remover">&times;</button></td>
     `;
     tbody.appendChild(tr);
@@ -2955,9 +2955,42 @@ function dresDaCotacao(c) {
   };
 }
 
-/** Segunda página do "Imprimir + DRE": premissas e os três DREs lado a lado. */
+/** Cabeçalho da cotação formal (marca, dados da empresa e número). */
+function topoCotacao(numero) {
+  return `
+      <div class="cp-topo">
+        <div class="cp-empresa">
+          <div class="cp-marca">PORTOEXPRESS</div>
+          <div class="cp-marca-sub">LOGÍSTICA LTDA</div>
+          <div class="cp-dados">CNPJ: 22.725.000/0001-91 &nbsp;|&nbsp; Av. Gov. Adolfo Konder, 2720 - Itajaí/SC<br>CEP 88.308-002 &nbsp;|&nbsp; (47) 3348-1714 / 3319-5982</div>
+        </div>
+        <div class="cp-selo"><small>COTAÇÃO DE FRETE</small><strong>Nº ${numero}</strong><span>Frete Fechado · Lotação</span></div>
+      </div>
+      <div class="cp-faixa-laranja"></div>`;
+}
+
+/** Linha de emissão/validade/vendedor e o quadro "Trajeto e veículo". */
+function trajetoCotacao(c) {
+  const veic = veiculosTable.find((v) => v.tipo === c.tipoVeiculoMercado);
+  const pesoMax = veic && veic.pesoMax ? `${fmtNum(veic.pesoMax, 0)} kg` : "—";
+  return `<div class="cp-meta">
+          <span>Emitida em: ${new Date(c.criadoEm).toLocaleDateString("pt-BR")}</span>
+          <span>Validade da proposta: 5 dias úteis</span>
+          <span>${c.vendedor ? "Executivo de Vendas: " + escHtml(c.vendedor) : ""}</span>
+        </div>
+
+        <div class="cp-secao">TRAJETO E VEÍCULO</div>
+        <div class="cp-grade">
+          <div><label>Origem</label><b>${escHtml(localComUf(c.origem, c.ufOrigem))}</b></div>
+          <div><label>Destino</label><b>${escHtml(localComUf(c.destino, c.ufDestino))}</b></div>
+          <div><label>Veículo considerado</label><b>${escHtml(c.tipoVeiculoMercado || "—")}</b></div>
+          <div><label>Peso máximo do veículo</label><b>${escHtml(pesoMax)}</b></div>
+        </div>`;
+}
+
+/** Página do "Imprimir + DRE": cabeçalho da cotação, premissas e os três DREs lado a lado. */
 function paginaDreImpressao(c, dres, numero) {
-  const { rt, rtCom, regimeReal, real, semCbs, comCbs } = dres;
+  const { rtCom, regimeReal, real, semCbs, comCbs } = dres;
   const pct = (v) => `${Number(v || 0).toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%`;
   const cenarios = [
     { nome: "Lucro Real", d: real },
@@ -3011,28 +3044,16 @@ function paginaDreImpressao(c, dres, numero) {
 
   return `
     <div class="cp-pagina cp-folha cp-analise">
-      <div class="cp-topo">
-        <div class="cp-empresa">
-          <div class="cp-marca">PORTOEXPRESS</div>
-          <div class="cp-marca-sub">ANÁLISE DA COTAÇÃO Nº ${numero}</div>
-        </div>
-        <div class="cp-interno">USO INTERNO<small>Não enviar ao cliente</small></div>
-      </div>
-      <div class="cp-faixa-laranja"></div>
+      ${topoCotacao(numero)}
       <div class="cp-corpo">
-        <div class="cp-meta">
-          <span>${escHtml(localComUf(c.origem, c.ufOrigem))} → ${escHtml(localComUf(c.destino, c.ufDestino))}</span>
-          <span>${escHtml(c.tipoVeiculoMercado || "—")}</span>
-          <span>Mercadoria: ${fmtBRL(c.valorMercadoria)}</span>
-          <span><b>Preço cotado: ${fmtBRL(rt ? rt.total : c.totalEfetivo)}</b></span>
-        </div>
+        ${trajetoCotacao(c)}
         <div class="cp-secao">DRE POR REGIME</div>
-        <div class="cp-nota">ICMS ${pct(c.aliquotaIcms)} · Custo fixo ${pct(dres.pctCustoFixo)} · Comissão ${pct(dres.pctComissao)}${temComissao ? " (* zerada onde o resultado ficaria negativo)" : ""} · o Faturamento é o preço ao cliente em cada cenário</div>
+        <div class="cp-nota">Mercadoria ${fmtBRL(c.valorMercadoria)} · ICMS ${pct(c.aliquotaIcms)} · Custo fixo ${pct(dres.pctCustoFixo)} · Comissão ${pct(dres.pctComissao)}${temComissao ? " (* zerada onde o resultado ficaria negativo)" : ""} · o Faturamento é o preço ao cliente em cada cenário</div>
         ${tabela}
         <div class="cp-secao">COMPARATIVO DO RESULTADO</div>
         <div class="cp-comparativo">${cenarios.map(resumo).join("")}</div>
       </div>
-      <div class="cp-rodape"><span>PORTOEXPRESS LOGÍSTICA LTDA · USO INTERNO</span><span>Cotação Nº ${numero}</span><span>Página 2 de 2</span></div>
+      <div class="cp-rodape"><span>PORTOEXPRESS LOGÍSTICA LTDA · USO INTERNO</span><span>Cotação Nº ${numero}</span><span>Página 1 de 1</span></div>
     </div>`;
 }
 
@@ -3050,8 +3071,6 @@ function imprimirCotacao(id, comDre = false) {
     return;
   }
 
-  const veic = veiculosTable.find((v) => v.tipo === c.tipoVeiculoMercado);
-  const pesoMax = veic && veic.pesoMax ? `${fmtNum(veic.pesoMax, 0)} kg` : "—";
   const aliq = Number(c.aliquotaIcms || 0).toLocaleString("pt-BR", { maximumFractionDigits: 2 });
   const linhas = [
     ["Frete Peso", "Frete rodoviário de carga fechada (lotação)", c.fretePesoEfetivo],
@@ -3072,31 +3091,12 @@ function imprimirCotacao(id, comDre = false) {
     : GENERALIDADES_COTACAO;
 
   const numero = escHtml(c.numeroFormatado || "—");
-  $("cotacaoPrint").innerHTML = `
-    <div class="cp-pagina${rt ? " cp-compacto" : ""}${dres ? " cp-folha" : ""}">
-      <div class="cp-topo">
-        <div class="cp-empresa">
-          <div class="cp-marca">PORTOEXPRESS</div>
-          <div class="cp-marca-sub">LOGÍSTICA LTDA</div>
-          <div class="cp-dados">CNPJ: 22.725.000/0001-91 &nbsp;|&nbsp; Av. Gov. Adolfo Konder, 2720 - Itajaí/SC<br>CEP 88.308-002 &nbsp;|&nbsp; (47) 3348-1714 / 3319-5982</div>
-        </div>
-        <div class="cp-selo"><small>COTAÇÃO DE FRETE</small><strong>Nº ${numero}</strong><span>Frete Fechado · Lotação</span></div>
-      </div>
-      <div class="cp-faixa-laranja"></div>
+  // "Imprimir + DRE" sai só a página da análise, com o mesmo cabeçalho da cotação
+  $("cotacaoPrint").innerHTML = dres ? paginaDreImpressao(c, dres, numero) : `
+    <div class="cp-pagina${rt ? " cp-compacto" : ""}">
+      ${topoCotacao(numero)}
       <div class="cp-corpo">
-        <div class="cp-meta">
-          <span>Emitida em: ${new Date(c.criadoEm).toLocaleDateString("pt-BR")}</span>
-          <span>Validade da proposta: 5 dias úteis</span>
-          <span>${c.vendedor ? "Executivo de Vendas: " + escHtml(c.vendedor) : ""}</span>
-        </div>
-
-        <div class="cp-secao">TRAJETO E VEÍCULO</div>
-        <div class="cp-grade">
-          <div><label>Origem</label><b>${escHtml(localComUf(c.origem, c.ufOrigem))}</b></div>
-          <div><label>Destino</label><b>${escHtml(localComUf(c.destino, c.ufDestino))}</b></div>
-          <div><label>Veículo considerado</label><b>${escHtml(c.tipoVeiculoMercado || "—")}</b></div>
-          <div><label>Peso máximo do veículo</label><b>${escHtml(pesoMax)}</b></div>
-        </div>
+        ${trajetoCotacao(c)}
 
         <div class="cp-secao">VALORES DO TRANSPORTE</div>
         ${linhas.map(([n, d, v]) => `<div class="cp-linha"><div><b>${escHtml(n)}</b><small>${escHtml(d)}</small></div><strong>${fmtBRL(v)}</strong></div>`).join("")}
@@ -3111,8 +3111,8 @@ function imprimirCotacao(id, comDre = false) {
           <div><b>CLIENTE / EMPRESA</b><i></i><small>Nome / Cargo · CNPJ · Data</small></div>
         </div>
       </div>
-      <div class="cp-rodape"><span>PORTOEXPRESS LOGÍSTICA LTDA</span><span>Cotação Nº ${numero}</span><span>Página 1 de ${dres ? 2 : 1}</span></div>
-    </div>${dres ? paginaDreImpressao(c, dres, numero) : ""}`;
+      <div class="cp-rodape"><span>PORTOEXPRESS LOGÍSTICA LTDA</span><span>Cotação Nº ${numero}</span><span>Página 1 de 1</span></div>
+    </div>`;
 
   const tituloOriginal = document.title;
   const estiloPagina = document.createElement("style");

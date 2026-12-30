@@ -3,7 +3,7 @@
 /* Data/hora do último deploy — atualizada manualmente a cada push, para o
    cabeçalho mostrar se a versão carregada é a mais recente (ajuda a detectar
    cache antigo de CDN, por exemplo). */
-const BUILD_TIMESTAMP = "30/12/2026 01:51";
+const BUILD_TIMESTAMP = "30/12/2026 01:58";
 
 const NOMES_PADRAO_EIXOS = {
   2: "Toco",
@@ -3727,22 +3727,21 @@ function dreComComissao(calc, pct) {
   return { ...calc(0), comissaoZerada: true };
 }
 
-/** Frete Peso automático = Custo Contratação (sem o pedágio embutido, que já é somado à parte) ÷ MKP.
+/** Frete Peso automático = Custo Contratação (como digitado) ÷ MKP. O pedágio não é abatido no
+ *  faturamento: entra na linha Pedágio; só no custo do DRE ele é separado da contratação.
  *  Se o usuário digitar outro valor, fica o dele até clicar em "voltar ao automático". */
 function dmPreencherFretePeso() {
   const campo = $("dreManualFretePeso");
   const manual = campo.dataset.manual === "1";
   const custo = parseFloat($("dreManualCustoContratacao").value) || 0;
-  const pedagio = parseFloat($("dreManualPedagio").value) || 0;
   const { mkp } = mkpAtivoManual();
-  const semPedagio = Math.max(custo - pedagio, 0);
-  if (!manual) campo.value = mkp && semPedagio ? rtCentavos(semPedagio / mkp).toFixed(2) : "0";
+  if (!manual) campo.value = mkp && custo ? rtCentavos(custo / mkp).toFixed(2) : "0";
   $("dreManualFretePesoInfo").textContent = manual
     ? "Valor alterado à mão."
     : !mkp
       ? "MKP indefinido: digite o Frete Peso."
       : custo
-        ? `Automático: ${pedagio ? `(contratação ${fmtBRL(custo)} − pedágio ${fmtBRL(pedagio)})` : `contratação ${fmtBRL(custo)}`} ÷ MKP ${fmtNum(mkp, 4)}`
+        ? `Automático: contratação ${fmtBRL(custo)} ÷ MKP ${fmtNum(mkp, 4)}`
         : "Automático: preencha o Custo Contratação.";
   $("dreManualFretePesoAuto").hidden = !manual;
 }
